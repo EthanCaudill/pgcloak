@@ -18,6 +18,35 @@ export interface MaskProgress {
 }
 
 /**
+ * Pre-flight safety check for `mask --target`: returns the names of tables
+ * that already have at least one row in the target connection.
+ *
+ * This exists because the most damaging mistake this tool could make isn't
+ * a bug in the masking logic -- it's a typo'd connection string pointing
+ * `--target` at a real database that already has data in it, silently
+ * duplicating or colliding with it. A table missing entirely in the target
+ * is not flagged here; that fails loudly and clearly on the insert itself.
+ */
+export async function findNonEmptyTargetTables(
+  targetClient: Client,
+  tables: TableInfo[]
+): Promise<string[]> {
+  const nonEmpty: string[] = [];
+  for (const table of tables) {
+    try {
+      const result = await targetClient.query(
+        `SELECT 1 FROM "${table.schema}"."${table.name}" LIMIT 1`
+      );
+      if (result.rows.length > 0) nonEmpty.push(table.name);
+    } catch {
+      // Table doesn't exist yet (or isn't queryable) in the target -- not this
+      // check's job; the insert itself will fail with a clear error if so.
+    }
+  }
+  return nonEmpty;
+}
+
+/**
  * Orders tables so a table is always masked after every other table its
  * foreign keys point to. Without this, inserting `orders` (which has a FK to
  * `users`) before `users` exists in the target throws a FK violation --

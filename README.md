@@ -15,7 +15,9 @@ Working name only — check npm availability before publishing.
    cursor, applies the configured transformer per column, and writes the
    result either into a target database (`--target`) or a `.sql` file (`--out`).
    Optionally pass `--sample table=count` to subset instead of copying
-   everything -- see below.
+   everything -- see below. Refuses to write into a `--target` that already
+   has data in it (a typo'd connection string is the classic way a tool like
+   this causes real damage) unless you pass `--force`.
 4. `pgmask check` — CI gate. Re-runs the same PII detection as `scan`, diffs
    it against `anonymize.yaml`, and exits non-zero if the live schema has a
    PII-shaped column the config doesn't cover -- e.g. a migration just added
@@ -138,5 +140,6 @@ and circular-FK edge cases), the subsetting query planner (root sampling,
 FK-cascaded filtering, multi-parent AND conditions, and falling back to a
 full copy for unrelated lookup tables), the `check` CI-gate diff logic
 (newly-added uncovered PII columns/json paths, stale config entries for
-dropped tables/columns), and JSONB path-level detection/masking (name and
-content-based key detection, leaving non-matching keys untouched).
+dropped tables/columns), JSONB path-level detection/masking (name and
+content-based key detection, leaving non-matching keys untouched), and the
+`mask --target` non-empty-target safety guard.

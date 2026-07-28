@@ -1,7 +1,7 @@
 import { connect } from "../lib/db.js";
 import { introspectDatabase } from "../lib/introspect.js";
 import { readConfig } from "../lib/config.js";
-import { maskDatabase } from "../lib/mask.js";
+import { findNonEmptyTargetTables, maskDatabase } from "../lib/mask.js";
 import type { SubsetSpec } from "../lib/types.js";
 
 export interface MaskOptions {
@@ -10,6 +10,7 @@ export interface MaskOptions {
   targetConnectionString?: string;
   out?: string;
   sample?: SubsetSpec;
+  force?: boolean;
 }
 
 export async function runMask(options: MaskOptions): Promise<void> {
@@ -25,6 +26,17 @@ export async function runMask(options: MaskOptions): Promise<void> {
   try {
     const config = await readConfig(options.config);
     const tables = await introspectDatabase(sourceClient);
+
+    if (targetClient && !options.force) {
+      const nonEmpty = await findNonEmptyTargetTables(targetClient, tables);
+      if (nonEmpty.length > 0) {
+        throw new Error(
+          `Refusing to write into a target that already has data in: ${nonEmpty.join(", ")}. ` +
+            `This is almost always a wrong --target connection string, not intentional. ` +
+            `Pass --force if you really mean to write into it anyway.`
+        );
+      }
+    }
 
     console.log(
       targetClient

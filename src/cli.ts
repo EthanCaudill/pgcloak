@@ -52,6 +52,7 @@ program
     collectSample,
     {}
   )
+  .option("--force", "Skip the safety check that refuses to write into a --target that already has data")
   .action(async (opts) => {
     await runMask({
       connectionString: opts.connectionString,
@@ -59,6 +60,7 @@ program
       targetConnectionString: opts.target,
       out: opts.out,
       sample: Object.keys(opts.sample).length > 0 ? opts.sample : undefined,
+      force: opts.force,
     });
   });
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { maskRow, planTableQuery, sortTablesByDependency, sqlLiteral } from "./mask.js";
+import type { Client } from "pg";
+import { findNonEmptyTargetTables, maskRow, planTableQuery, sortTablesByDependency, sqlLiteral } from "./mask.js";
 import type { ColumnInfo, ColumnRule, TableInfo } from "./types.js";
 
 function col(
@@ -189,6 +190,43 @@ describe("maskRow json path masking", () => {
     const rules: Record<string, ColumnRule> = { email: { transformer: "redact" } };
     const result = maskRow({ email: "alice@example.com" }, ["email"], rules, "secret");
     expect(result.email).toBe("[REDACTED]");
+  });
+});
+
+describe("findNonEmptyTargetTables", () => {
+  function mockTargetClient(hasRows: Record<string, boolean | "missing">): Client {
+    return {
+      query: async (sql: string) => {
+        const match = sql.match(/FROM\s+"[^"]+"\."([^"]+)"/i);
+        const tableName = match![1];
+        const state = hasRows[tableName] ?? false;
+        if (state === "missing") throw new Error(`relation "${tableName}" does not exist`);
+        return { rows: state ? [{ "?column?": 1 }] : [] };
+      },
+    } as unknown as Client;
+  }
+
+  it("returns the names of tables that already have rows", async () => {
+    const tables = [table("users", []), table("orders", [])];
+    const client = mockTargetClient({ users: true, orders: false });
+
+    const result = await findNonEmptyTargetTables(client, tables);
+
+    expect(result).toEqual(["users"]);
+  });
+
+  it("returns an empty array when every target table is empty", async () => {
+    const tables = [table("users", []), table("orders", [])];
+    const client = mockTargetClient({ users: false, orders: false });
+
+    expect(await findNonEmptyTargetTables(client, tables)).toEqual([]);
+  });
+
+  it("does not flag (or throw for) a table that doesn't exist in the target yet", async () => {
+    const tables = [table("users", []), table("new_table", [])];
+    const client = mockTargetClient({ users: false, new_table: "missing" });
+
+    await expect(findNonEmptyTargetTables(client, tables)).resolves.toEqual([]);
   });
 });
 
