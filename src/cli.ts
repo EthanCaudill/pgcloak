@@ -1,9 +1,13 @@
 #!/usr/bin/env node
+import { createRequire } from "node:module";
 import { Command } from "commander";
 import { runInit } from "./commands/init.js";
 import { runScan } from "./commands/scan.js";
 import { runMask } from "./commands/mask.js";
 import { runCheck } from "./commands/check.js";
+
+const require = createRequire(import.meta.url);
+const { version } = require("../package.json") as { version: string };
 
 const program = new Command();
 
@@ -20,7 +24,7 @@ function collectSample(value: string, previous: Record<string, number>): Record<
 program
   .name("pgmask")
   .description("Mask real PII in a Postgres database for safe local development and testing.")
-  .version("0.1.0");
+  .version(version);
 
 program
   .command("scan")
@@ -55,6 +59,7 @@ program
   )
   .option("--force", "Skip the safety check that refuses to write into a --target that already has data")
   .option("--dry-run", "Read real data and apply transforms, but write nothing -- preview before/after values instead")
+  .option("--audit-log <file>", "Write a JSON report of what was masked (tables, row counts, columns touched) to this file")
   .action(async (opts) => {
     await runMask({
       connectionString: opts.connectionString,
@@ -64,6 +69,8 @@ program
       sample: Object.keys(opts.sample).length > 0 ? opts.sample : undefined,
       force: opts.force,
       dryRun: opts.dryRun,
+      auditLog: opts.auditLog,
+      pgmaskVersion: version,
     });
   });
 

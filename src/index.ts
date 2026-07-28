@@ -13,7 +13,11 @@ export {
   planTableQuery,
   sortTablesByDependency,
 } from "./lib/mask.js";
-export type { MaskProgress, MaskTarget, TableQueryPlan } from "./lib/mask.js";
+export type { MaskProgress, MaskTarget, RowSample, TableQueryPlan } from "./lib/mask.js";
+export { applyFindingDecisions, createLineReader } from "./lib/interactive.js";
+export type { FindingDecision, LineReader } from "./lib/interactive.js";
+export { buildAuditReport, sanitizeConnectionString } from "./lib/audit.js";
+export type { AuditReport, AuditReportInput, AuditTarget } from "./lib/audit.js";
 export { transformValue } from "./transformers/index.js";
 export type {
   AnonymizeConfig,

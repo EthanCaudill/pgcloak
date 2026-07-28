@@ -29,6 +29,13 @@ Working name only — check npm availability before publishing.
    ```bash
    node dist/cli.js mask -c "$DATABASE_URL" --dry-run
    ```
+
+   Pass `--audit-log <file>` to write a JSON report of what happened --
+   which tables, how many rows, exactly which columns/json paths were
+   masked, timing, and whether it was a dry run -- compliance evidence that
+   a masking pass actually happened. Connection strings in the report always
+   have their password redacted (`postgres://user:***@host:5432/db`), so the
+   report itself is safe to hand to a reviewer.
 4. `pgmask check` — CI gate. Re-runs the same PII detection as `scan`, diffs
    it against `anonymize.yaml`, and exits non-zero if the live schema has a
    PII-shaped column the config doesn't cover -- e.g. a migration just added
@@ -155,6 +162,8 @@ dropped tables/columns), JSONB path-level detection/masking (name and
 content-based key detection, leaving non-matching keys untouched), the
 `mask --target` non-empty-target safety guard, `--dry-run` (proves no write
 ever happens even if a target client is supplied, and that the before/after
-sample reflects real transformed data), and the interactive `init` decision
+sample reflects real transformed data), the interactive `init` decision
 logic (accept/change/skip, including a missing decision defaulting to skip
-rather than silently accepting).
+rather than silently accepting), and the `--audit-log` report builder (row
+counts and masked columns/json paths per table, and that connection string
+passwords never leak into the report).

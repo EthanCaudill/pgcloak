@@ -1,7 +1,10 @@
+import { writeFile } from "node:fs/promises";
 import { connect } from "../lib/db.js";
 import { introspectDatabase } from "../lib/introspect.js";
 import { readConfig } from "../lib/config.js";
 import { findNonEmptyTargetTables, maskDatabase } from "../lib/mask.js";
+import { buildAuditReport } from "../lib/audit.js";
+import type { AuditTarget } from "../lib/audit.js";
 import type { SubsetSpec } from "../lib/types.js";
 
 export interface MaskOptions {
@@ -12,6 +15,8 @@ export interface MaskOptions {
   sample?: SubsetSpec;
   force?: boolean;
   dryRun?: boolean;
+  auditLog?: string;
+  pgmaskVersion: string;
 }
 
 function formatPreviewValue(value: unknown): string {
@@ -56,6 +61,9 @@ export async function runMask(options: MaskOptions): Promise<void> {
       console.log(`Subsetting from root table(s): ${summary}`);
     }
 
+    const rowsWrittenByTable = new Map<string, number>();
+    const startedAt = new Date();
+
     await maskDatabase(
       sourceClient,
       tables,
@@ -63,6 +71,8 @@ export async function runMask(options: MaskOptions): Promise<void> {
       { targetClient, outFile: options.out, dryRun: options.dryRun },
       options.sample,
       (progress) => {
+        rowsWrittenByTable.set(progress.table, progress.rowsWritten);
+
         if (!options.dryRun) {
           process.stdout.write(`\r  ${progress.table}: ${progress.rowsWritten} rows`.padEnd(60));
           return;
@@ -89,6 +99,29 @@ export async function runMask(options: MaskOptions): Promise<void> {
     );
 
     console.log(options.dryRun ? "Dry run complete -- no data was written." : "\nDone.");
+
+    if (options.auditLog) {
+      const target: AuditTarget = options.dryRun
+        ? { type: "dry-run" }
+        : targetClient
+          ? { type: "database", connectionString: options.targetConnectionString! }
+          : { type: "file", path: options.out! };
+
+      const report = buildAuditReport({
+        pgmaskVersion: options.pgmaskVersion,
+        startedAt,
+        finishedAt: new Date(),
+        sourceConnectionString: options.connectionString,
+        target,
+        subset: options.sample,
+        forced: Boolean(options.force),
+        config,
+        tableRowCounts: [...rowsWrittenByTable.entries()].map(([table, rowsWritten]) => ({ table, rowsWritten })),
+      });
+
+      await writeFile(options.auditLog, JSON.stringify(report, null, 2), "utf8");
+      console.log(`Audit report written to ${options.auditLog}`);
+    }
   } finally {
     await sourceClient.end();
     if (targetClient) await targetClient.end();
