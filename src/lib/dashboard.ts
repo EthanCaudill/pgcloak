@@ -60,6 +60,8 @@ function formatTarget(target: AuditReport["target"]): string {
   return `database: ${escapeHtml(target.connection)}`;
 }
 
+// <details>/<summary> gives real click-to-expand/collapse behavior natively,
+// with no client-side JS needed for that part.
 function renderRun(report: AuditReport): string {
   const tableRows = report.tables
     .map(
@@ -67,46 +69,75 @@ function renderRun(report: AuditReport): string {
         <tr>
           <td>${escapeHtml(t.name)}</td>
           <td>${t.rowsWritten}</td>
-          <td>${t.columnsMasked.length > 0 ? escapeHtml(t.columnsMasked.join(", ")) : "none"}</td>
+          <td>${t.columnsMasked.length > 0 ? escapeHtml(t.columnsMasked.join(", ")) : "<em>none</em>"}</td>
         </tr>`
     )
     .join("");
 
-  const flags = [report.target.type, report.forced ? "--force" : null].filter(Boolean).join(", ");
-
   return `
-    <div class="run">
-      <div class="run-head">${escapeHtml(new Date(report.startedAt).toLocaleString())} (${report.durationMs}ms, ${flags})</div>
-      <table class="meta-table">
-        <tr><td>source</td><td>${escapeHtml(report.source)}</td></tr>
-        <tr><td>target</td><td>${formatTarget(report.target)}</td></tr>
-        ${report.subset ? `<tr><td>subset</td><td>${escapeHtml(JSON.stringify(report.subset))}</td></tr>` : ""}
-        <tr><td>rows written</td><td>${report.totalRowsWritten}</td></tr>
-      </table>
+    <details class="run" open>
+      <summary>
+        <span class="run-time">${escapeHtml(new Date(report.startedAt).toLocaleString())}</span>
+        <span class="badge">${report.durationMs}ms</span>
+        ${report.forced ? '<span class="badge badge-warn">--force</span>' : ""}
+      </summary>
+      <p class="meta">
+        <strong>Source:</strong> ${escapeHtml(report.source)}<br>
+        <strong>Target:</strong> ${formatTarget(report.target)}<br>
+        <strong>Total rows written:</strong> ${report.totalRowsWritten}
+        ${report.subset ? `<br><strong>Subset:</strong> ${escapeHtml(JSON.stringify(report.subset))}` : ""}
+      </p>
       <table>
-        <thead><tr><th>table</th><th>rows</th><th>columns masked</th></tr></thead>
-        <tbody>${tableRows || '<tr><td colspan="3">no tables processed</td></tr>'}</tbody>
+        <thead><tr><th>Table</th><th>Rows</th><th>Columns masked</th></tr></thead>
+        <tbody>${tableRows || '<tr><td colspan="3"><em>no tables processed</em></td></tr>'}</tbody>
       </table>
-    </div>`;
+    </details>`;
 }
 
 const STYLE = `
-  body { font-family: Verdana, Geneva, sans-serif; background: #fff; color: #222; margin: 0; padding: 1.5rem; font-size: 13px; }
-  @media (prefers-color-scheme: dark) {
-    body { background: #1e1e1e; color: #ccc; }
-    a { color: #8ab4f8; }
-    table, .run { border-color: #444 !important; }
-    thead { background: #2a2a2a !important; }
-  }
-  h1 { font-size: 1.1rem; font-weight: bold; margin: 0 0 0.25rem; }
-  .watching { color: #666; margin: 0 0 1rem; }
-  .empty { color: #666; padding: 1rem; border: 1px solid #ccc; }
-  .run { border: 1px solid #ccc; padding: 0.6rem 0.8rem; margin-bottom: 0.75rem; }
-  .run-head { font-weight: bold; margin-bottom: 0.5rem; }
-  table { border-collapse: collapse; width: 100%; margin-bottom: 0.5rem; }
-  .meta-table td:first-child { color: #666; width: 1%; white-space: nowrap; padding-right: 1rem; }
-  th, td { text-align: left; padding: 0.2rem 0.4rem; border: 1px solid #ddd; vertical-align: top; }
-  thead { background: #f0f0f0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; color: #1a1a1a; }
+  h1 { font-size: 1.5rem; }
+  .toolbar { display: flex; align-items: center; gap: 0.75rem; margin: 1rem 0; font-size: 0.85rem; color: #444; }
+  .toolbar input[type="text"] { flex: 1; padding: 0.4rem 0.6rem; border: 1px solid #ccc; border-radius: 6px; font-size: 0.85rem; }
+  .empty { color: #666; padding: 2rem; text-align: center; border: 1px dashed #ccc; border-radius: 8px; }
+  .run { border: 1px solid #ddd; border-radius: 8px; padding: 1rem 1.25rem; margin-bottom: 1rem; }
+  .run summary { display: flex; align-items: center; gap: 0.5rem; cursor: pointer; font-weight: 600; font-size: 1rem; }
+  .badge { font-size: 0.75rem; background: #eee; border-radius: 4px; padding: 0.15rem 0.5rem; font-weight: normal; }
+  .badge-warn { background: #fde68a; }
+  .meta { color: #444; font-size: 0.9rem; }
+  table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; font-size: 0.85rem; }
+  th, td { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px solid #eee; }
+`;
+
+// Filtering and auto-refresh are plain DOM/localStorage script -- no
+// client-side re-render of report data, so there's no render logic
+// duplicated between server and browser.
+const SCRIPT = `
+  document.getElementById('filter').addEventListener('input', (e) => {
+    const q = e.target.value.toLowerCase();
+    document.querySelectorAll('.run').forEach((run) => {
+      run.style.display = run.textContent.toLowerCase().includes(q) ? '' : 'none';
+    });
+  });
+
+  const AUTO_REFRESH_KEY = 'pgcloak-dashboard-autorefresh';
+  const REFRESH_SECONDS = 5;
+  const checkbox = document.getElementById('autorefresh');
+  const countdownEl = document.getElementById('countdown');
+  let secondsLeft = REFRESH_SECONDS;
+
+  checkbox.checked = localStorage.getItem(AUTO_REFRESH_KEY) !== 'off';
+  checkbox.addEventListener('change', () => {
+    localStorage.setItem(AUTO_REFRESH_KEY, checkbox.checked ? 'on' : 'off');
+    secondsLeft = REFRESH_SECONDS;
+  });
+
+  setInterval(() => {
+    if (!checkbox.checked) { countdownEl.textContent = 'paused'; return; }
+    secondsLeft -= 1;
+    if (secondsLeft <= 0) { location.reload(); return; }
+    countdownEl.textContent = 'refreshing in ' + secondsLeft + 's';
+  }, 1000);
 `;
 
 /**
@@ -115,11 +146,6 @@ const STYLE = `
  * to unit test independent of the HTTP server or filesystem.
  */
 export function renderDashboardHtml(reports: AuditReport[], dir: string): string {
-  const summary =
-    reports.length > 0
-      ? `<p class="watching">${reports.length} run(s), ${reports.reduce((sum, r) => sum + r.totalRowsWritten, 0)} total rows masked, last run ${escapeHtml(new Date(reports[0].startedAt).toLocaleString())}</p>`
-      : "";
-
   const body =
     reports.length === 0
       ? `<div class="empty">No audit reports found in <code>${escapeHtml(dir)}</code>.<br>Run <code>pgcloak mask --audit-log &lt;file&gt;.json</code> to generate one.</div>`
@@ -129,15 +155,19 @@ export function renderDashboardHtml(reports: AuditReport[], dir: string): string
 <html>
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>pgcloak dashboard</title>
   <style>${STYLE}</style>
 </head>
 <body>
   <h1>pgcloak dashboard</h1>
-  <p class="watching">watching ${escapeHtml(dir)}</p>
-  ${summary}
+  <p class="meta">Watching <code>${escapeHtml(dir)}</code> -- ${reports.length} run(s) found.</p>
+  <div class="toolbar">
+    <input type="text" id="filter" placeholder="Filter by source, target, table, or column...">
+    <label><input type="checkbox" id="autorefresh"> auto-refresh</label>
+    <span id="countdown"></span>
+  </div>
   ${body}
+  <script>${SCRIPT}</script>
 </body>
 </html>`;
 }
