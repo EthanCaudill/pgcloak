@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { planTableQuery, sortTablesByDependency } from "./mask.js";
-import type { ColumnInfo, TableInfo } from "./types.js";
+import { maskRow, planTableQuery, sortTablesByDependency, sqlLiteral } from "./mask.js";
+import type { ColumnInfo, ColumnRule, TableInfo } from "./types.js";
 
 function col(
   name: string,
@@ -147,5 +147,64 @@ describe("planTableQuery", () => {
 
     expect(plan.sql).toBe('SELECT * FROM "public"."employees"');
     expect(plan.trackPkColumn).toBeNull();
+  });
+});
+
+describe("maskRow json path masking", () => {
+  it("transforms only the configured json keys and leaves the rest of the object untouched", () => {
+    const rules: Record<string, ColumnRule> = {
+      metadata: {
+        transformer: "none",
+        jsonPaths: { email: { transformer: "redact" } },
+      },
+    };
+    const row = { id: 1, metadata: { email: "alice@example.com", note: "vip customer" } };
+
+    const result = maskRow(row, ["id", "metadata"], rules, "secret");
+
+    expect(result.metadata).toEqual({ email: "[REDACTED]", note: "vip customer" });
+    expect(result.id).toBe(1);
+  });
+
+  it("leaves a json column with no matching key untouched", () => {
+    const rules: Record<string, ColumnRule> = {
+      metadata: { transformer: "none", jsonPaths: { ssn: { transformer: "redact" } } },
+    };
+    const row = { metadata: { note: "nothing sensitive here" } };
+
+    const result = maskRow(row, ["metadata"], rules, "secret");
+
+    expect(result.metadata).toEqual({ note: "nothing sensitive here" });
+  });
+
+  it("passes through a null json column without throwing", () => {
+    const rules: Record<string, ColumnRule> = {
+      metadata: { transformer: "none", jsonPaths: { email: { transformer: "redact" } } },
+    };
+    const result = maskRow({ metadata: null }, ["metadata"], rules, "secret");
+    expect(result.metadata).toBeNull();
+  });
+
+  it("still applies a plain column transformer when jsonPaths isn't set", () => {
+    const rules: Record<string, ColumnRule> = { email: { transformer: "redact" } };
+    const result = maskRow({ email: "alice@example.com" }, ["email"], rules, "secret");
+    expect(result.email).toBe("[REDACTED]");
+  });
+});
+
+describe("sqlLiteral", () => {
+  it("serializes a json object as JSON text rather than '[object Object]'", () => {
+    expect(sqlLiteral({ email: "alice@example.com" })).toBe(`'{"email":"alice@example.com"}'`);
+  });
+
+  it("escapes single quotes inside serialized JSON", () => {
+    expect(sqlLiteral({ note: "it's fine" })).toBe(`'{"note":"it''s fine"}'`);
+  });
+
+  it("still handles plain scalars as before", () => {
+    expect(sqlLiteral(null)).toBe("NULL");
+    expect(sqlLiteral(42)).toBe("42");
+    expect(sqlLiteral(true)).toBe("TRUE");
+    expect(sqlLiteral("O'Brien")).toBe("'O''Brien'");
   });
 });

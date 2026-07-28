@@ -35,10 +35,24 @@ export interface PiiFinding {
   reason: string;
 }
 
+/** Same shape as PiiFinding, but for a single top-level key inside a json/jsonb column. */
+export interface JsonPiiFinding {
+  table: string;
+  column: string;
+  path: string;
+  suggestedTransformer: TransformerName;
+  confidence: number;
+  reason: string;
+}
+
 export interface ColumnRule {
   transformer: TransformerName;
   confidence?: number;
   reason?: string;
+  /** Top-level JSON object keys to transform individually (json/jsonb columns only).
+   *  When present, only these keys are touched -- the top-level `transformer` is
+   *  ignored for this column and every other key in the object passes through as-is. */
+  jsonPaths?: Record<string, ColumnRule>;
 }
 
 export interface TableRule {

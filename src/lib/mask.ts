@@ -237,18 +237,33 @@ async function maskTable(
   }
 }
 
-function maskRow(
+export function maskRow(
   row: Record<string, unknown>,
   columnNames: string[],
-  rules: Record<string, { transformer: string }>,
+  rules: AnonymizeConfig["tables"][string]["columns"],
   secret: string
 ): Record<string, unknown> {
   const result: Record<string, unknown> = {};
   for (const column of columnNames) {
     const rule = rules[column];
-    result[column] = rule
-      ? transformValue(rule.transformer as Parameters<typeof transformValue>[0], row[column], secret)
-      : row[column];
+    if (!rule) {
+      result[column] = row[column];
+      continue;
+    }
+
+    const value = row[column];
+    if (rule.jsonPaths && typeof value === "object" && value !== null && !Array.isArray(value)) {
+      const updated: Record<string, unknown> = { ...(value as Record<string, unknown>) };
+      for (const [path, pathRule] of Object.entries(rule.jsonPaths)) {
+        if (typeof updated[path] === "string") {
+          updated[path] = transformValue(pathRule.transformer, updated[path], secret);
+        }
+      }
+      result[column] = updated;
+      continue;
+    }
+
+    result[column] = transformValue(rule.transformer, value, secret);
   }
   return result;
 }
@@ -276,11 +291,15 @@ async function insertBatch(
   await targetClient.query(sql, values);
 }
 
-function sqlLiteral(value: unknown): string {
+export function sqlLiteral(value: unknown): string {
   if (value === null || value === undefined) return "NULL";
   if (typeof value === "number") return String(value);
   if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
   if (value instanceof Date) return `'${value.toISOString()}'`;
+  // json/jsonb columns come back from pg as parsed objects/arrays -- stringify
+  // them back to JSON text rather than falling through to `String(value)`,
+  // which would otherwise produce the literal text "[object Object]".
+  if (typeof value === "object") return `'${JSON.stringify(value).replace(/'/g, "''")}'`;
   return `'${String(value).replace(/'/g, "''")}'`;
 }
 

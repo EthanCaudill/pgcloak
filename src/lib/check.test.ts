@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { diffConfigAgainstSchema } from "./check.js";
-import type { AnonymizeConfig, ColumnInfo, PiiFinding, TableInfo } from "./types.js";
+import type { AnonymizeConfig, ColumnInfo, JsonPiiFinding, PiiFinding, TableInfo } from "./types.js";
 
-function col(name: string): ColumnInfo {
-  return { name, dataType: "text", isNullable: true, isPrimaryKey: false, isUnique: false, foreignKey: null };
+function col(name: string, dataType = "text"): ColumnInfo {
+  return { name, dataType, isNullable: true, isPrimaryKey: false, isUnique: false, foreignKey: null };
 }
 
 function table(name: string, columns: ColumnInfo[]): TableInfo {
@@ -12,6 +12,10 @@ function table(name: string, columns: ColumnInfo[]): TableInfo {
 
 function finding(table: string, column: string): PiiFinding {
   return { table, column, suggestedTransformer: "fake_email", confidence: 0.9, reason: "test" };
+}
+
+function jsonFinding(table: string, column: string, path: string): JsonPiiFinding {
+  return { table, column, path, suggestedTransformer: "fake_email", confidence: 0.9, reason: "test" };
 }
 
 function config(tables: AnonymizeConfig["tables"]): AnonymizeConfig {
@@ -77,5 +81,37 @@ describe("diffConfigAgainstSchema", () => {
     const result = diffConfigAgainstSchema(tables, [], cfg);
 
     expect(result.stale).toEqual(["old_customers.email"]);
+  });
+
+  it("flags an uncovered json path even when the column itself has a rule", () => {
+    const tables = [table("orders", [col("metadata", "jsonb")])];
+    const cfg = config({
+      orders: {
+        columns: {
+          metadata: { transformer: "none", jsonPaths: { email: { transformer: "fake_email" } } },
+        },
+      },
+    });
+    const jsonFindings = [jsonFinding("orders", "metadata", "email"), jsonFinding("orders", "metadata", "ssn")];
+
+    const result = diffConfigAgainstSchema(tables, [], cfg, jsonFindings);
+
+    expect(result.uncoveredJsonPaths).toHaveLength(1);
+    expect(result.uncoveredJsonPaths[0].path).toBe("ssn");
+  });
+
+  it("does not flag a json path that's already covered", () => {
+    const tables = [table("orders", [col("metadata", "jsonb")])];
+    const cfg = config({
+      orders: {
+        columns: {
+          metadata: { transformer: "none", jsonPaths: { email: { transformer: "fake_email" } } },
+        },
+      },
+    });
+
+    const result = diffConfigAgainstSchema(tables, [], cfg, [jsonFinding("orders", "metadata", "email")]);
+
+    expect(result.uncoveredJsonPaths).toEqual([]);
   });
 });

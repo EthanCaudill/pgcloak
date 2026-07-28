@@ -90,6 +90,30 @@ Current limitation: a table can only participate in subsetting if it has a
 single-column primary key (composite/no-PK tables can still be copied in
 full, just not sampled or filtered).
 
+## JSONB path-level masking
+
+PII often hides inside a `jsonb`/`json` column (`metadata: {"email": "..."}`),
+invisible to plain column-level detection. `scan`/`init`/`check`/`mask` all
+look one level into json/jsonb columns for top-level keys that look like PII
+(by name or by sampling string values), and report/mask/gate on them the same
+way as a normal column -- reported as `column.path`, e.g. `metadata.email`.
+
+In `anonymize.yaml` this shows up as a `jsonPaths` map on the column:
+
+```yaml
+orders:
+  columns:
+    metadata:
+      transformer: none   # ignored once jsonPaths is set
+      jsonPaths:
+        email:
+          transformer: fake_email
+```
+
+Only the listed keys are touched; every other key in the object passes
+through untouched. Current limitation: top-level keys only, no recursion
+into nested objects/arrays.
+
 ## Current scope (v0.1)
 
 Postgres only. Text-column PII detection via column-name heuristics plus
@@ -97,7 +121,7 @@ row sampling (email regex, phone pattern, Luhn check for card numbers).
 Transformers: fake email/name/phone/address/IP, redact, null-out,
 format-preserving scramble.
 
-Not yet implemented: MySQL/other engines, JSONB path-level masking, a
+Not yet implemented: MySQL/other engines, nested/recursive JSON masking, a
 hosted/team tier (scheduled syncs, SSO, audit log).
 
 ## Tests
@@ -112,6 +136,7 @@ with a mocked Postgres client, the config write/read round trip, the
 FK-dependency table ordering used by `mask` (including the self-referencing
 and circular-FK edge cases), the subsetting query planner (root sampling,
 FK-cascaded filtering, multi-parent AND conditions, and falling back to a
-full copy for unrelated lookup tables), and the `check` CI-gate diff logic
-(newly-added uncovered PII columns, stale config entries for dropped
-tables/columns).
+full copy for unrelated lookup tables), the `check` CI-gate diff logic
+(newly-added uncovered PII columns/json paths, stale config entries for
+dropped tables/columns), and JSONB path-level detection/masking (name and
+content-based key detection, leaving non-matching keys untouched).

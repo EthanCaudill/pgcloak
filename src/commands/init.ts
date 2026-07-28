@@ -1,6 +1,7 @@
 import { connect } from "../lib/db.js";
 import { introspectDatabase } from "../lib/introspect.js";
 import { detectPii } from "../lib/detect.js";
+import { detectJsonPii } from "../lib/detectJson.js";
 import { buildConfigFromFindings, writeConfig } from "../lib/config.js";
 
 export interface InitOptions {
@@ -16,11 +17,13 @@ export async function runInit(options: InitOptions): Promise<void> {
     console.log(`Found ${tables.length} table(s). Sampling for PII...`);
 
     const findings = await detectPii(client, tables);
-    const config = buildConfigFromFindings(tables, findings);
+    const jsonFindings = await detectJsonPii(client, tables);
+    const config = buildConfigFromFindings(tables, findings, jsonFindings);
 
     await writeConfig(config, options.out);
 
-    console.log(`\nWrote ${options.out} with ${findings.length} suggested column rule(s).`);
+    const total = findings.length + jsonFindings.length;
+    console.log(`\nWrote ${options.out} with ${total} suggested column rule(s)${jsonFindings.length > 0 ? ` (including ${jsonFindings.length} json path rule(s))` : ""}.`);
     console.log("Review it before running `pgmask mask` -- especially anything below 80% confidence.");
   } finally {
     await client.end();

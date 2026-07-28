@@ -1,6 +1,7 @@
 import { connect } from "../lib/db.js";
 import { introspectDatabase } from "../lib/introspect.js";
 import { detectPii } from "../lib/detect.js";
+import { detectJsonPii } from "../lib/detectJson.js";
 import { readConfig } from "../lib/config.js";
 import { diffConfigAgainstSchema } from "../lib/check.js";
 
@@ -24,7 +25,8 @@ export async function runCheck(options: CheckOptions): Promise<boolean> {
 
     const tables = await introspectDatabase(client);
     const findings = await detectPii(client, tables);
-    const { uncovered, stale } = diffConfigAgainstSchema(tables, findings, config);
+    const jsonFindings = await detectJsonPii(client, tables);
+    const { uncovered, uncoveredJsonPaths, stale } = diffConfigAgainstSchema(tables, findings, config, jsonFindings);
 
     if (stale.length > 0) {
       console.log(`Note: ${stale.length} config rule(s) reference column(s) no longer in the schema:`);
@@ -32,16 +34,23 @@ export async function runCheck(options: CheckOptions): Promise<boolean> {
       console.log("");
     }
 
-    if (uncovered.length === 0) {
+    if (uncovered.length === 0 && uncoveredJsonPaths.length === 0) {
       console.log("All likely-PII columns are covered by the config.");
       return true;
     }
 
-    console.log(`${uncovered.length} likely-PII column(s) are NOT covered by ${options.config}:\n`);
+    const total = uncovered.length + uncoveredJsonPaths.length;
+    console.log(`${total} likely-PII column(s)/json path(s) are NOT covered by ${options.config}:\n`);
     for (const f of uncovered) {
       const pct = Math.round(f.confidence * 100);
       console.log(
         `  ${f.table}.${f.column.padEnd(24)} -> suggests ${f.suggestedTransformer.padEnd(16)} (${pct}% confidence, ${f.reason})`
+      );
+    }
+    for (const f of uncoveredJsonPaths) {
+      const pct = Math.round(f.confidence * 100);
+      console.log(
+        `  ${f.table}.${f.column}.${f.path.padEnd(24)} -> suggests ${f.suggestedTransformer.padEnd(16)} (${pct}% confidence, ${f.reason})`
       );
     }
     console.log("\nRun `pgmask init` to refresh the config, or add these columns manually, then re-run `pgmask check`.");

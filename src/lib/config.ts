@@ -1,13 +1,14 @@
 import { randomBytes } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import YAML from "yaml";
-import type { AnonymizeConfig, PiiFinding, TableInfo } from "./types.js";
+import type { AnonymizeConfig, JsonPiiFinding, PiiFinding, TableInfo } from "./types.js";
 
 const DEFAULT_CONFIG_PATH = "anonymize.yaml";
 
 export function buildConfigFromFindings(
   tables: TableInfo[],
-  findings: PiiFinding[]
+  findings: PiiFinding[],
+  jsonFindings: JsonPiiFinding[] = []
 ): AnonymizeConfig {
   const config: AnonymizeConfig = {
     version: 1,
@@ -20,6 +21,24 @@ export function buildConfigFromFindings(
       config.tables[finding.table] = { columns: {} };
     }
     config.tables[finding.table].columns[finding.column] = {
+      transformer: finding.suggestedTransformer,
+      confidence: Math.round(finding.confidence * 100) / 100,
+      reason: finding.reason,
+    };
+  }
+
+  for (const finding of jsonFindings) {
+    if (!config.tables[finding.table]) {
+      config.tables[finding.table] = { columns: {} };
+    }
+    const columns = config.tables[finding.table].columns;
+    if (!columns[finding.column]) {
+      // "none" -- the top-level transformer is ignored once jsonPaths is set;
+      // it's just a valid placeholder so the config still matches the ColumnRule shape.
+      columns[finding.column] = { transformer: "none" };
+    }
+    columns[finding.column].jsonPaths ??= {};
+    columns[finding.column].jsonPaths![finding.path] = {
       transformer: finding.suggestedTransformer,
       confidence: Math.round(finding.confidence * 100) / 100,
       reason: finding.reason,

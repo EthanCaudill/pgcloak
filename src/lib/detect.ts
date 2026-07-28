@@ -1,7 +1,7 @@
 import type { Client } from "pg";
 import type { PiiFinding, TableInfo, TransformerName } from "./types.js";
 
-interface NamePattern {
+export interface NamePattern {
   regex: RegExp;
   transformer: TransformerName;
   reason: string;
@@ -26,6 +26,11 @@ const NAME_PATTERNS: NamePattern[] = [
   { regex: /(dob|date_of_birth|birth_?date)/i, transformer: "redact", reason: "column name suggests a birth date" },
 ];
 
+/** First name pattern that matches `name`, if any -- exported so JSON key detection can reuse it. */
+export function matchNamePattern(name: string): NamePattern | undefined {
+  return NAME_PATTERNS.find((p) => p.regex.test(name));
+}
+
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_REGEX = /^[+]?[\d\s().-]{7,20}$/;
 
@@ -45,26 +50,15 @@ function luhnCheck(digits: string): boolean {
 }
 
 /**
- * Scans up to `sampleSize` rows per text column and returns the fraction
- * that match each candidate validator, e.g. { email: 0.94 }.
+ * Given a batch of already-fetched values, returns the fraction that match
+ * each candidate validator, e.g. { email: 0.94 }. Decoupled from the query
+ * itself so both plain-column sampling and JSON-path sampling (which fetch
+ * their candidate values very differently) can share the same classification.
  */
-async function sampleColumn(
-  client: Client,
-  schema: string,
-  table: string,
-  column: string,
-  sampleSize: number
-): Promise<{ email: number; phone: number; cardLike: number; nonNullSampled: number }> {
-  const result = await client.query(
-    `select "${column}" as val
-     from "${schema}"."${table}"
-     where "${column}" is not null
-     limit $1`,
-    [sampleSize]
-  );
-
-  const rows: unknown[] = result.rows.map((r) => r.val);
-  const nonNullSampled = rows.length;
+export function classifyStringSamples(
+  rawValues: unknown[]
+): { email: number; phone: number; cardLike: number; nonNullSampled: number } {
+  const nonNullSampled = rawValues.length;
   if (nonNullSampled === 0) {
     return { email: 0, phone: 0, cardLike: 0, nonNullSampled: 0 };
   }
@@ -73,7 +67,7 @@ async function sampleColumn(
   let phoneMatches = 0;
   let cardMatches = 0;
 
-  for (const value of rows) {
+  for (const value of rawValues) {
     const str = String(value).trim();
     if (EMAIL_REGEX.test(str)) emailMatches++;
     if (PHONE_REGEX.test(str) && str.replace(/\D/g, "").length >= 7) phoneMatches++;
@@ -90,6 +84,25 @@ async function sampleColumn(
     cardLike: cardMatches / nonNullSampled,
     nonNullSampled,
   };
+}
+
+/** Scans up to `sampleSize` rows for one text column and classifies the values. */
+async function sampleColumn(
+  client: Client,
+  schema: string,
+  table: string,
+  column: string,
+  sampleSize: number
+): Promise<{ email: number; phone: number; cardLike: number; nonNullSampled: number }> {
+  const result = await client.query(
+    `select "${column}" as val
+     from "${schema}"."${table}"
+     where "${column}" is not null
+     limit $1`,
+    [sampleSize]
+  );
+
+  return classifyStringSamples(result.rows.map((r) => r.val));
 }
 
 const SAMPLEABLE_TYPES = new Set([
@@ -116,7 +129,7 @@ export async function detectPii(
 
   for (const table of tables) {
     for (const column of table.columns) {
-      const nameMatch = NAME_PATTERNS.find((p) => p.regex.test(column.name));
+      const nameMatch = matchNamePattern(column.name);
       if (nameMatch) {
         findings.push({
           table: table.name,
@@ -129,7 +142,12 @@ export async function detectPii(
       }
 
       // Only sample text-ish columns; skip if the name already told us plainly.
-      if (!SAMPLEABLE_TYPES.has(column.dataType) || table.estimatedRowCount === 0) {
+      // Note: deliberately not gating on estimatedRowCount here -- it comes from
+      // pg_class.reltuples, a planner statistic that reads 0 for any table that
+      // hasn't been ANALYZEd yet (common for freshly seeded dev/staging data,
+      // exactly what this tool is usually pointed at). The sampling query below
+      // already costs nothing extra on a genuinely empty table.
+      if (!SAMPLEABLE_TYPES.has(column.dataType)) {
         continue;
       }
 
