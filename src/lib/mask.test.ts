@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { sortTablesByDependency } from "./mask.js";
+import { planTableQuery, sortTablesByDependency } from "./mask.js";
 import type { ColumnInfo, TableInfo } from "./types.js";
 
-function col(name: string, foreignKey: ColumnInfo["foreignKey"] = null): ColumnInfo {
-  return { name, dataType: "text", isNullable: true, isPrimaryKey: false, isUnique: false, foreignKey };
+function col(
+  name: string,
+  foreignKey: ColumnInfo["foreignKey"] = null,
+  isPrimaryKey = false
+): ColumnInfo {
+  return { name, dataType: "text", isNullable: true, isPrimaryKey, isUnique: false, foreignKey };
 }
 
 function table(name: string, columns: ColumnInfo[]): TableInfo {
@@ -57,5 +61,91 @@ describe("sortTablesByDependency", () => {
     // Can't be topologically sorted -- just assert it terminates and
     // includes both tables exactly once, rather than hanging or dropping one.
     expect(sorted.map((t) => t.name).sort()).toEqual(["a", "b"]);
+  });
+});
+
+describe("planTableQuery", () => {
+  it("copies every table in full when no subset is requested", () => {
+    const users = table("users", [col("id", null, true)]);
+    const plan = planTableQuery(users, undefined, new Map());
+
+    expect(plan.sql).toBe('SELECT * FROM "public"."users"');
+    expect(plan.params).toEqual([]);
+    expect(plan.trackPkColumn).toBeNull();
+  });
+
+  it("samples a root table with ORDER BY random() LIMIT and tracks its PK", () => {
+    const users = table("users", [col("id", null, true)]);
+    const plan = planTableQuery(users, { users: 500 }, new Map());
+
+    expect(plan.sql).toBe('SELECT * FROM "public"."users" ORDER BY random() LIMIT $1');
+    expect(plan.params).toEqual([500]);
+    expect(plan.trackPkColumn).toBe("id");
+  });
+
+  it("throws for a root table without a single-column primary key", () => {
+    const noKey = table("users", [col("id")]); // isPrimaryKey defaults to false
+    expect(() => planTableQuery(noKey, { users: 10 }, new Map())).toThrow(/single-column primary key/);
+
+    const compositeKey = table("users", [col("a", null, true), col("b", null, true)]);
+    expect(() => planTableQuery(compositeKey, { users: 10 }, new Map())).toThrow(/single-column primary key/);
+  });
+
+  it("filters a child table by its already-subsetted parent's tracked ids", () => {
+    const orders = table("orders", [
+      col("id", null, true),
+      col("user_id", { table: "users", column: "id" }),
+    ]);
+    const includedIds = new Map([["users", new Set(["1", "2", "3"])]]);
+
+    const plan = planTableQuery(orders, {}, includedIds);
+
+    expect(plan.sql).toBe('SELECT * FROM "public"."orders" WHERE "user_id"::text = ANY($1::text[])');
+    expect(plan.params).toEqual([["1", "2", "3"]]);
+    expect(plan.trackPkColumn).toBe("id");
+  });
+
+  it("ANDs conditions when a table has FKs into two different tracked parents", () => {
+    const orderItems = table("order_items", [
+      col("id", null, true),
+      col("order_id", { table: "orders", column: "id" }),
+      col("product_id", { table: "products", column: "id" }),
+    ]);
+    const includedIds = new Map([
+      ["orders", new Set(["10", "11"])],
+      ["products", new Set(["a", "b"])],
+    ]);
+
+    const plan = planTableQuery(orderItems, {}, includedIds);
+
+    expect(plan.sql).toBe(
+      'SELECT * FROM "public"."order_items" WHERE "order_id"::text = ANY($1::text[]) AND "product_id"::text = ANY($2::text[])'
+    );
+    expect(plan.params).toEqual([["10", "11"], ["a", "b"]]);
+  });
+
+  it("copies an unrelated lookup table in full even when subsetting is active", () => {
+    const statusTypes = table("status_types", [col("id", null, true), col("label")]);
+    const includedIds = new Map([["users", new Set(["1"])]]);
+
+    const plan = planTableQuery(statusTypes, { users: 500 }, includedIds);
+
+    expect(plan.sql).toBe('SELECT * FROM "public"."status_types"');
+    expect(plan.trackPkColumn).toBeNull();
+  });
+
+  it("ignores a self-referencing foreign key when deciding whether a table is subsetted", () => {
+    const employees = table("employees", [
+      col("id", null, true),
+      col("manager_id", { table: "employees", column: "id" }),
+    ]);
+
+    // Even if "employees" were (nonsensically) its own tracked parent, the self-FK
+    // must not be treated as an inbound edge from another table.
+    const includedIds = new Map([["employees", new Set(["1"])]]);
+    const plan = planTableQuery(employees, {}, includedIds);
+
+    expect(plan.sql).toBe('SELECT * FROM "public"."employees"');
+    expect(plan.trackPkColumn).toBeNull();
   });
 });

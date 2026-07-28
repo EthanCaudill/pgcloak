@@ -14,6 +14,8 @@ Working name only — check npm availability before publishing.
 3. `pgmask mask` — reads the config, streams every table through a Postgres
    cursor, applies the configured transformer per column, and writes the
    result either into a target database (`--target`) or a `.sql` file (`--out`).
+   Optionally pass `--sample table=count` to subset instead of copying
+   everything -- see below.
 
 The masking is deterministic: the same input value always produces the same
 fake output, keyed off an HMAC of `seedSecret` + the original value. That's
@@ -52,6 +54,33 @@ node dist/cli.js mask \
 docker exec -it demo-target_db-1 psql -U demo -d demo -c "select * from users;"
 ```
 
+## Referential subsetting
+
+For a big production database, masking every row is often the wrong goal --
+you want a small, FK-consistent slice, not a full copy. Pass `--sample` on
+`mask` to get one:
+
+```bash
+node dist/cli.js mask \
+  -c postgres://demo:demo@localhost:5432/demo \
+  -t postgres://demo:demo@localhost:5433/demo \
+  --sample users=500
+```
+
+This randomly samples 500 rows from `users`, then walks the foreign-key
+graph so every table that (transitively) references `users` is filtered
+down to just the rows that point at an included row -- `orders` for those
+500 users, `payments` for those orders, and so on. Tables with no FK path
+back to a sampled root (lookup/reference tables) are copied in full, since
+they're already complete and anything downstream can safely reference any
+row in them. `--sample` can be repeated for multiple independent roots
+(e.g. `--sample users=500 --sample audit_log=1000`). Masking still applies
+on top, so the subset you get is both small and safe to share.
+
+Current limitation: a table can only participate in subsetting if it has a
+single-column primary key (composite/no-PK tables can still be copied in
+full, just not sampled or filtered).
+
 ## Current scope (v0.1)
 
 Postgres only. Text-column PII detection via column-name heuristics plus
@@ -59,9 +88,8 @@ row sampling (email regex, phone pattern, Luhn check for card numbers).
 Transformers: fake email/name/phone/address/IP, redact, null-out,
 format-preserving scramble.
 
-Not yet implemented: MySQL/other engines, referential subsetting (shrinking
-a huge DB to a coherent slice), JSONB path-level masking, a hosted/team
-tier (scheduled syncs, SSO, audit log).
+Not yet implemented: MySQL/other engines, JSONB path-level masking, a
+hosted/team tier (scheduled syncs, SSO, audit log).
 
 ## Tests
 
@@ -71,6 +99,8 @@ npm test
 
 Covers the deterministic masking (same input always -> same output, keyed
 per secret), PII name-heuristic ordering, content-based sampling detection
-with a mocked Postgres client, the config write/read round trip, and the
+with a mocked Postgres client, the config write/read round trip, the
 FK-dependency table ordering used by `mask` (including the self-referencing
-and circular-FK edge cases).
+and circular-FK edge cases), and the subsetting query planner (root
+sampling, FK-cascaded filtering, multi-parent AND conditions, and falling
+back to a full copy for unrelated lookup tables).

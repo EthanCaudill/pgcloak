@@ -50,3 +50,6 @@ export interface AnonymizeConfig {
   seedSecret: string;
   tables: Record<string, TableRule>;
 }
+
+/** Root table name -> number of rows to sample as the seed of a referential subset. */
+export type SubsetSpec = Record<string, number>;

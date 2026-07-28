@@ -1,6 +1,6 @@
 import type { Client } from "pg";
 import { createWriteStream } from "node:fs";
-import type { AnonymizeConfig, TableInfo } from "./types.js";
+import type { AnonymizeConfig, SubsetSpec, TableInfo } from "./types.js";
 import { transformValue } from "../transformers/index.js";
 
 const CURSOR_BATCH_SIZE = 1000;
@@ -70,24 +70,110 @@ export function sortTablesByDependency(tables: TableInfo[]): TableInfo[] {
   return sorted;
 }
 
+export interface TableQueryPlan {
+  sql: string;
+  params: unknown[];
+  /** Set when this table is part of the subset closure and its PK values must be
+   *  tracked so dependent tables can filter against them. Null for a plain full copy. */
+  trackPkColumn: string | null;
+}
+
+/**
+ * Decides how to select rows for a table when subsetting is requested.
+ *
+ * A table is part of the subset closure if it's an explicit root (named in
+ * `subset`) or has a foreign key pointing at a table already in `includedIds`
+ * (i.e. a parent that was itself subsetted, since tables are processed in
+ * dependency order). Anything else -- lookup/reference tables with no path
+ * back to a root -- is copied in full, which is also what keeps the closure
+ * correct: an unfiltered parent already contains every id a child could
+ * reference, so no filter is needed on that edge.
+ *
+ * Exported standalone (rather than folded into maskTable) so the query-planning
+ * logic can be unit tested without mocking a live cursor/transaction.
+ */
+export function planTableQuery(
+  table: TableInfo,
+  subset: SubsetSpec | undefined,
+  includedIds: Map<string, Set<string>>
+): TableQueryPlan {
+  const qualifiedName = `"${table.schema}"."${table.name}"`;
+  const fullCopy: TableQueryPlan = { sql: `SELECT * FROM ${qualifiedName}`, params: [], trackPkColumn: null };
+
+  if (!subset) return fullCopy;
+
+  const isRoot = Object.prototype.hasOwnProperty.call(subset, table.name);
+  const trackedParentFKs = table.columns.filter(
+    (c) => c.foreignKey && c.foreignKey.table !== table.name && includedIds.has(c.foreignKey.table)
+  );
+
+  if (!isRoot && trackedParentFKs.length === 0) return fullCopy;
+
+  const pkColumns = table.columns.filter((c) => c.isPrimaryKey);
+  if (pkColumns.length !== 1) {
+    throw new Error(
+      `Cannot subset "${table.name}": subsetting requires a single-column primary key, found ${pkColumns.length}.`
+    );
+  }
+  const trackPkColumn = pkColumns[0].name;
+
+  if (isRoot) {
+    return {
+      sql: `SELECT * FROM ${qualifiedName} ORDER BY random() LIMIT $1`,
+      params: [subset[table.name]],
+      trackPkColumn,
+    };
+  }
+
+  const conditions: string[] = [];
+  const params: unknown[] = [];
+  for (const column of trackedParentFKs) {
+    params.push([...includedIds.get(column.foreignKey!.table)!]);
+    conditions.push(`"${column.name}"::text = ANY($${params.length}::text[])`);
+  }
+
+  return {
+    sql: `SELECT * FROM ${qualifiedName} WHERE ${conditions.join(" AND ")}`,
+    params,
+    trackPkColumn,
+  };
+}
+
 /**
  * Streams every table through a server-side cursor (never loading a whole
  * table into memory), applies the configured transformer per column, and
  * writes the result to either a target database or a SQL dump file.
+ *
+ * When `subset` is given, only a coherent slice of the database is copied:
+ * each root table is randomly sampled down to the requested row count, and
+ * every table that depends on a root (directly or transitively, via FK) is
+ * filtered down to just the rows that reference an included parent row --
+ * so the result is small but never violates a foreign key.
  */
 export async function maskDatabase(
   sourceClient: Client,
   tables: TableInfo[],
   config: AnonymizeConfig,
   target: MaskTarget,
+  subset?: SubsetSpec,
   onProgress?: (progress: MaskProgress) => void
 ): Promise<void> {
+  if (subset) {
+    const tableNames = new Set(tables.map((t) => t.name));
+    for (const name of Object.keys(subset)) {
+      if (!tableNames.has(name)) {
+        throw new Error(`--sample references unknown table "${name}"`);
+      }
+    }
+  }
+
   const fileStream = target.outFile ? createWriteStream(target.outFile, { encoding: "utf8" }) : null;
   const orderedTables = sortTablesByDependency(tables);
+  const includedIds = new Map<string, Set<string>>();
 
   try {
     for (const table of orderedTables) {
-      await maskTable(sourceClient, table, config, target, fileStream, onProgress);
+      await maskTable(sourceClient, table, config, target, fileStream, subset, includedIds, onProgress);
     }
   } finally {
     if (fileStream) {
@@ -104,24 +190,30 @@ async function maskTable(
   config: AnonymizeConfig,
   target: MaskTarget,
   fileStream: ReturnType<typeof createWriteStream> | null,
+  subset: SubsetSpec | undefined,
+  includedIds: Map<string, Set<string>>,
   onProgress?: (progress: MaskProgress) => void
 ): Promise<void> {
   const rules = config.tables[table.name]?.columns ?? {};
   const columnNames = table.columns.map((c) => c.name);
   const cursorName = `pgmask_cur_${table.name}`.replace(/[^a-zA-Z0-9_]/g, "_");
+  const plan = planTableQuery(table, subset, includedIds);
+  const trackedIds = plan.trackPkColumn ? new Set<string>() : null;
 
   await sourceClient.query("BEGIN");
   let rowsWritten = 0;
   try {
-    await sourceClient.query(
-      `DECLARE "${cursorName}" NO SCROLL CURSOR FOR SELECT * FROM "${table.schema}"."${table.name}"`
-    );
+    await sourceClient.query(`DECLARE "${cursorName}" NO SCROLL CURSOR FOR ${plan.sql}`, plan.params);
 
     for (;;) {
       const batch = await sourceClient.query(
         `FETCH FORWARD ${CURSOR_BATCH_SIZE} FROM "${cursorName}"`
       );
       if (batch.rows.length === 0) break;
+
+      if (trackedIds && plan.trackPkColumn) {
+        for (const row of batch.rows) trackedIds.add(String(row[plan.trackPkColumn]));
+      }
 
       const maskedRows = batch.rows.map((row) => maskRow(row, columnNames, rules, config.seedSecret));
 
@@ -138,6 +230,7 @@ async function maskTable(
 
     await sourceClient.query(`CLOSE "${cursorName}"`);
     await sourceClient.query("COMMIT");
+    if (trackedIds) includedIds.set(table.name, trackedIds);
   } catch (err) {
     await sourceClient.query("ROLLBACK");
     throw err;

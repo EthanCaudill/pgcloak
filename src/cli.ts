@@ -6,6 +6,16 @@ import { runMask } from "./commands/mask.js";
 
 const program = new Command();
 
+function collectSample(value: string, previous: Record<string, number>): Record<string, number> {
+  const match = value.match(/^([A-Za-z_][A-Za-z0-9_]*)=(\d+)$/);
+  if (!match) {
+    throw new Error(`Invalid --sample value "${value}", expected format table=count (e.g. users=500)`);
+  }
+  const [, table, count] = match;
+  previous[table] = Number(count);
+  return previous;
+}
+
 program
   .name("pgmask")
   .description("Mask real PII in a Postgres database for safe local development and testing.")
@@ -35,12 +45,19 @@ program
   .option("-f, --config <file>", "Path to the config file", "anonymize.yaml")
   .option("-t, --target <url>", "Target Postgres connection string to write masked rows into")
   .option("-o, --out <file>", "Write masked data as INSERT statements to this SQL file instead")
+  .option(
+    "-s, --sample <table=count>",
+    "Subset: randomly sample N rows from a root table and cascade to every FK-dependent table (repeatable)",
+    collectSample,
+    {}
+  )
   .action(async (opts) => {
     await runMask({
       connectionString: opts.connectionString,
       config: opts.config,
       targetConnectionString: opts.target,
       out: opts.out,
+      sample: Object.keys(opts.sample).length > 0 ? opts.sample : undefined,
     });
   });
 
