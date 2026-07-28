@@ -47,15 +47,12 @@ npm install -g pgcloak
 Or build from source:
 
 ```bash
-git clone https://github.com/EthanCaudill/pgmask.git
-cd pgmask
+git clone https://github.com/EthanCaudill/pgcloak.git
+cd pgcloak
 npm install
 npm run build
 npm test        # optional, but a good way to confirm the build is sound
 ```
-
-(The GitHub repo is still named `pgmask` — an earlier working name — while
-the published package and CLI command are `pgcloak`.)
 
 Every example below invokes the built CLI directly with `node dist/cli.js`.
 If you `npm link` (or install globally as above), all the same commands

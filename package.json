@@ -27,11 +27,11 @@
   "author": "Ethan Caudill",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/EthanCaudill/pgmask.git"
+    "url": "git+https://github.com/EthanCaudill/pgcloak.git"
   },
-  "homepage": "https://github.com/EthanCaudill/pgmask#readme",
+  "homepage": "https://github.com/EthanCaudill/pgcloak#readme",
   "bugs": {
-    "url": "https://github.com/EthanCaudill/pgmask/issues"
+    "url": "https://github.com/EthanCaudill/pgcloak/issues"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
