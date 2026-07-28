@@ -237,7 +237,7 @@ async function maskTable(
 ): Promise<void> {
   const rules = config.tables[table.name]?.columns ?? {};
   const columnNames = table.columns.map((c) => c.name);
-  const cursorName = `pgmask_cur_${table.name}`.replace(/[^a-zA-Z0-9_]/g, "_");
+  const cursorName = `dbmask_cur_${table.name}`.replace(/[^a-zA-Z0-9_]/g, "_");
   const plan = planTableQuery(table, subset, includedIds);
   const trackedIds = plan.trackPkColumn ? new Set<string>() : null;
 

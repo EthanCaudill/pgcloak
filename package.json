@@ -1,10 +1,10 @@
 {
-  "name": "@ethancaudill/pgmask",
+  "name": "dbmask",
   "version": "0.1.0",
   "description": "Mask real PII in a Postgres database for safe local development and testing.",
   "type": "module",
   "bin": {
-    "pgmask": "./dist/cli.js"
+    "dbmask": "./dist/cli.js"
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

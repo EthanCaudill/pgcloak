@@ -44,7 +44,7 @@ describe("buildAuditReport", () => {
 
   it("lists each processed table with its row count and masked columns (including json paths)", () => {
     const report = buildAuditReport({
-      pgmaskVersion: "0.1.0",
+      toolVersion: "0.1.0",
       startedAt: new Date("2026-01-01T00:00:00.000Z"),
       finishedAt: new Date("2026-01-01T00:00:05.000Z"),
       sourceConnectionString: "postgres://user:pw@localhost:5432/prod",
@@ -68,7 +68,7 @@ describe("buildAuditReport", () => {
 
   it("never leaks the seedSecret or a connection string password into the report", () => {
     const report = buildAuditReport({
-      pgmaskVersion: "0.1.0",
+      toolVersion: "0.1.0",
       startedAt: new Date(),
       finishedAt: new Date(),
       sourceConnectionString: "postgres://user:pw@localhost:5432/prod",
@@ -85,7 +85,7 @@ describe("buildAuditReport", () => {
 
   it("computes durationMs from the start/finish timestamps", () => {
     const report = buildAuditReport({
-      pgmaskVersion: "0.1.0",
+      toolVersion: "0.1.0",
       startedAt: new Date("2026-01-01T00:00:00.000Z"),
       finishedAt: new Date("2026-01-01T00:00:03.500Z"),
       sourceConnectionString: "postgres://localhost/db",
@@ -101,7 +101,7 @@ describe("buildAuditReport", () => {
 
   it("reports a file target with its path, and preserves the subset spec if given", () => {
     const report = buildAuditReport({
-      pgmaskVersion: "0.1.0",
+      toolVersion: "0.1.0",
       startedAt: new Date(),
       finishedAt: new Date(),
       sourceConnectionString: "postgres://localhost/db",

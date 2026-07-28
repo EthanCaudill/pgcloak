@@ -22,7 +22,7 @@ function collectSample(value: string, previous: Record<string, number>): Record<
 }
 
 program
-  .name("pgmask")
+  .name("dbmask")
   .description("Mask real PII in a Postgres database for safe local development and testing.")
   .version(version);
 
@@ -70,7 +70,7 @@ program
       force: opts.force,
       dryRun: opts.dryRun,
       auditLog: opts.auditLog,
-      pgmaskVersion: version,
+      toolVersion: version,
     });
   });
 

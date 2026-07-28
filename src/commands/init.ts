@@ -111,7 +111,7 @@ export async function runInit(options: InitOptions): Promise<void> {
     console.log(
       `\nWrote ${options.out} with ${total} column rule(s)${finalJsonFindings.length > 0 ? ` (including ${finalJsonFindings.length} json path rule(s))` : ""}.`
     );
-    console.log("Review it before running `pgmask mask` -- especially anything below 80% confidence.");
+    console.log("Review it before running `dbmask mask` -- especially anything below 80% confidence.");
   } finally {
     await client.end();
   }

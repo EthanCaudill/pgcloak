@@ -16,7 +16,7 @@ export interface MaskOptions {
   force?: boolean;
   dryRun?: boolean;
   auditLog?: string;
-  pgmaskVersion: string;
+  toolVersion: string;
 }
 
 function formatPreviewValue(value: unknown): string {
@@ -108,7 +108,7 @@ export async function runMask(options: MaskOptions): Promise<void> {
           : { type: "file", path: options.out! };
 
       const report = buildAuditReport({
-        pgmaskVersion: options.pgmaskVersion,
+        toolVersion: options.toolVersion,
         startedAt,
         finishedAt: new Date(),
         sourceConnectionString: options.connectionString,

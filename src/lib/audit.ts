@@ -6,7 +6,7 @@ export type AuditTarget =
   | { type: "dry-run" };
 
 export interface AuditReport {
-  pgmaskVersion: string;
+  toolVersion: string;
   startedAt: string;
   finishedAt: string;
   durationMs: number;
@@ -19,7 +19,7 @@ export interface AuditReport {
 }
 
 export interface AuditReportInput {
-  pgmaskVersion: string;
+  toolVersion: string;
   startedAt: Date;
   finishedAt: Date;
   sourceConnectionString: string;
@@ -86,7 +86,7 @@ export function buildAuditReport(input: AuditReportInput): AuditReport {
         : { type: "dry-run" };
 
   return {
-    pgmaskVersion: input.pgmaskVersion,
+    toolVersion: input.toolVersion,
     startedAt: input.startedAt.toISOString(),
     finishedAt: input.finishedAt.toISOString(),
     durationMs: input.finishedAt.getTime() - input.startedAt.getTime(),
