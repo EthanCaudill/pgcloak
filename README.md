@@ -39,8 +39,6 @@ decides what's sensitive on your behalf.
   nobody's reviewed yet.
 - **Writes audit reports** documenting exactly what a masking run touched,
   with credentials always redacted.
-- **Serves a local dashboard** (`pgcloak dashboard`) over that audit history
-  — no database or hosting, just a web view of the JSON files already on disk.
 - **Works as a library**, not just a CLI — every piece above is exported
   from the package root for programmatic use.
 
@@ -242,8 +240,8 @@ Writes a JSON report after any run (real, `--out`, or `--dry-run`):
 ```
 
 `columnsMasked` records the transformer applied to each column (or json
-path), not just the column name — this is what the dashboard's
-click-a-table-row detail view is built from.
+path), not just the column name — real compliance evidence of what
+actually happened to each column, not just that something did.
 
 Connection string passwords are always redacted (`user:***@host:port/db`)
 before they can touch the file, so the report itself is safe to hand to a
@@ -279,44 +277,6 @@ node dist/cli.js check -c "$DATABASE_URL" || exit 1
 It also (non-fatally) flags stale config entries — rules referencing
 columns or tables that no longer exist in the schema — as a note, so the
 config doesn't quietly accumulate dead entries.
-
-### `pgcloak dashboard`
-
-Serves a local, read-only web view of your `--audit-log` run history — a
-lightweight "here's what happened" page rather than a hosted, multi-user
-build server.
-
-```bash
-node dist/cli.js dashboard [options]
-```
-
-| Flag | Required | Default | Description |
-|---|---|---|---|
-| `-d, --dir <path>` | no | `.` | Directory to scan for `--audit-log` JSON files |
-| `-p, --port <port>` | no | `4848` | Port to serve the dashboard on |
-| `--no-open` | no | | Don't automatically open the dashboard in your browser |
-
-It scans `--dir` for `*.json` files that look like audit reports (anything
-else is silently ignored) and lists them most-recent-first: timestamp,
-duration, source/target (passwords still redacted), row counts, and which
-columns/json paths were masked per table. The directory is re-read on every
-page load rather than cached, so running another `mask --audit-log ...` and
-clicking **Refresh** shows the new run immediately — no restart needed.
-
-The page itself is interactive:
-- **Filter box** — narrows the visible runs by source, target, table, or
-  column name as you type.
-- **Sort dropdown** — most recent, oldest, most rows, or longest duration.
-- **Click a table row** for a detail view: every masked column in that table
-  alongside the exact transformer applied to it (`email → fake_email`,
-  `ssn → redact`, ...) — the actual audit trail, not just a column list.
-- **Click a run's header** to collapse/expand it (plain `<details>`, no
-  custom JS needed for that part).
-
-There's no database, authentication, or auto-refresh/polling, and no
-persistence beyond the JSON files you already have on disk; it's meant as a
-quick interactive layer over data the CLI already produces, not a hosted
-team dashboard.
 
 ## The config file (`anonymize.yaml`)
 
@@ -500,8 +460,7 @@ sampling), not a full PII-classification model — always review
 `anonymize.yaml` before trusting it.
 
 Not yet implemented: MySQL/other engines, nested/recursive JSON masking, a
-hosted/team tier (scheduled syncs, SSO, multi-user auth) beyond the local,
-single-user `dashboard` command.
+hosted/team tier (scheduled syncs, SSO, multi-user auth).
 
 ## Tests
 
@@ -509,7 +468,7 @@ single-user `dashboard` command.
 npm test
 ```
 
-78+ tests covering: deterministic masking (same input always -> same
+68+ tests covering: deterministic masking (same input always -> same
 output, keyed per secret), PII name-heuristic ordering, content-based
 sampling detection with a mocked Postgres client, the config write/read
 round trip, the FK-dependency table ordering used by `mask` (including
@@ -521,13 +480,9 @@ config entries), JSONB path-level detection/masking, the `mask --target`
 non-empty-target safety guard, `--dry-run` (proves no write ever happens
 even if a target client is supplied), the interactive `init` decision logic
 (accept/change/skip, with a missing decision defaulting to skip rather than
-silently accepting), the `--audit-log` report builder (row counts, masked
-columns/json paths, and that connection string passwords never leak into
-the report), and the `dashboard` command (reading audit report files,
-HTML-escaping schema-derived values so a run history page can't be used to
-inject markup into itself, safely embedding report data as JSON without a
-`</script>`-breakout risk, and normalizing legacy `columnsMasked` string
-arrays from audit logs written before per-column transformer tracking).
+silently accepting), and the `--audit-log` report builder (row counts,
+per-column transformer info, and that connection string passwords never
+leak into the report).
 
 Everything above has also been verified live against a real Postgres
 instance, not just against mocks.
