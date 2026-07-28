@@ -1,5 +1,9 @@
 # pgcloak
 
+[![npm version](https://img.shields.io/npm/v/pgcloak.svg)](https://www.npmjs.com/package/pgcloak)
+[![CI](https://github.com/EthanCaudill/pgcloak/actions/workflows/ci.yml/badge.svg)](https://github.com/EthanCaudill/pgcloak/actions/workflows/ci.yml)
+[![license](https://img.shields.io/npm/l/pgcloak.svg)](LICENSE)
+
 Mask real PII in a Postgres database so local dev/test environments, CI,
 and staging can use data shaped like production without ever exposing it.
 
