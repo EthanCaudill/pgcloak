@@ -5,6 +5,7 @@ import { runInit } from "./commands/init.js";
 import { runScan } from "./commands/scan.js";
 import { runMask } from "./commands/mask.js";
 import { runCheck } from "./commands/check.js";
+import { runDashboard } from "./commands/dashboard.js";
 
 const require = createRequire(import.meta.url);
 const { version } = require("../package.json") as { version: string };
@@ -82,6 +83,16 @@ program
   .action(async (opts) => {
     const ok = await runCheck({ connectionString: opts.connectionString, config: opts.config });
     if (!ok) process.exitCode = 1;
+  });
+
+program
+  .command("dashboard")
+  .description("Serve a local web dashboard of --audit-log run history")
+  .option("-d, --dir <path>", "Directory to scan for --audit-log JSON files", ".")
+  .option("-p, --port <port>", "Port to serve the dashboard on", "4848")
+  .option("--no-open", "Don't automatically open the dashboard in your browser")
+  .action(async (opts) => {
+    await runDashboard({ dir: opts.dir, port: Number(opts.port), open: opts.open });
   });
 
 program.parseAsync(process.argv).catch((err) => {
