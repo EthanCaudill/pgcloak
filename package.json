@@ -7,11 +7,38 @@
     "pgmask": "./dist/cli.js"
   },
   "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "postgres",
+    "postgresql",
+    "pii",
+    "anonymization",
+    "data-masking",
+    "gdpr",
+    "database",
+    "cli"
+  ],
+  "author": "Ethan Caudill",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/EthanCaudill/pgmask.git"
+  },
+  "homepage": "https://github.com/EthanCaudill/pgmask#readme",
+  "bugs": {
+    "url": "https://github.com/EthanCaudill/pgmask/issues"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "dev": "tsx src/cli.ts",
     "start": "node dist/cli.js",
-    "test": "vitest run"
+    "test": "vitest run",
+    "prepublishOnly": "npm run build && npm test"
   },
   "license": "MIT",
   "dependencies": {
