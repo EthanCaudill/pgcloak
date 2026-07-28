@@ -16,6 +16,15 @@ Working name only — check npm availability before publishing.
    result either into a target database (`--target`) or a `.sql` file (`--out`).
    Optionally pass `--sample table=count` to subset instead of copying
    everything -- see below.
+4. `pgmask check` — CI gate. Re-runs the same PII detection as `scan`, diffs
+   it against `anonymize.yaml`, and exits non-zero if the live schema has a
+   PII-shaped column the config doesn't cover -- e.g. a migration just added
+   `users.date_of_birth` and nobody updated the config yet. Read-only, like
+   `scan`. Wire it into CI right after migrations run:
+
+   ```bash
+   node dist/cli.js check -c "$DATABASE_URL"
+   ```
 
 The masking is deterministic: the same input value always produces the same
 fake output, keyed off an HMAC of `seedSecret` + the original value. That's
@@ -101,6 +110,8 @@ Covers the deterministic masking (same input always -> same output, keyed
 per secret), PII name-heuristic ordering, content-based sampling detection
 with a mocked Postgres client, the config write/read round trip, the
 FK-dependency table ordering used by `mask` (including the self-referencing
-and circular-FK edge cases), and the subsetting query planner (root
-sampling, FK-cascaded filtering, multi-parent AND conditions, and falling
-back to a full copy for unrelated lookup tables).
+and circular-FK edge cases), the subsetting query planner (root sampling,
+FK-cascaded filtering, multi-parent AND conditions, and falling back to a
+full copy for unrelated lookup tables), and the `check` CI-gate diff logic
+(newly-added uncovered PII columns, stale config entries for dropped
+tables/columns).

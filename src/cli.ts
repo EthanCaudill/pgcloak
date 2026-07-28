@@ -3,6 +3,7 @@ import { Command } from "commander";
 import { runInit } from "./commands/init.js";
 import { runScan } from "./commands/scan.js";
 import { runMask } from "./commands/mask.js";
+import { runCheck } from "./commands/check.js";
 
 const program = new Command();
 
@@ -59,6 +60,16 @@ program
       out: opts.out,
       sample: Object.keys(opts.sample).length > 0 ? opts.sample : undefined,
     });
+  });
+
+program
+  .command("check")
+  .description("CI gate: exit non-zero if the schema has PII-shaped columns the config doesn't cover yet")
+  .requiredOption("-c, --connection-string <url>", "Postgres connection string to check")
+  .option("-f, --config <file>", "Path to the config file", "anonymize.yaml")
+  .action(async (opts) => {
+    const ok = await runCheck({ connectionString: opts.connectionString, config: opts.config });
+    if (!ok) process.exitCode = 1;
   });
 
 program.parseAsync(process.argv).catch((err) => {
