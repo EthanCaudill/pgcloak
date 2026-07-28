@@ -174,10 +174,33 @@ node dist/cli.js mask -c <connection-string> [options]
 | `--force` | no | off | Skip the safety check that refuses to write into a `--target` that already has data |
 | `--dry-run` | one of `-t`/`-o`/`--dry-run` | | Apply every transform against real data and print before/after samples, but write nothing anywhere |
 | `--audit-log <file>` | no | | Write a JSON report of what happened to this file |
+| `--include <table>` | no | | Only process this table (repeatable) -- FK dependencies are pulled in automatically |
+| `--exclude <table>` | no | | Skip this table entirely (repeatable) |
 
 \* One of `-c` or the `DATABASE_URL` environment variable is required; `-c` wins if both are set. (`--target` has no such fallback -- it's always explicit.)
 
-Exactly one of `--target`, `--out`, or `--dry-run` is required.
+Exactly one of `--target`, `--out`, or `--dry-run` is required. `--include`
+and `--exclude` can't be combined with each other -- pick one.
+
+#### `--include`/`--exclude`
+
+Scope a run to only some tables, instead of the whole schema:
+
+```bash
+# Only orders + whatever it depends on (users, automatically)
+node dist/cli.js mask -c "$DATABASE_URL" --include orders --dry-run
+
+# Everything except a huge/irrelevant table
+node dist/cli.js mask -c "$DATABASE_URL" --exclude raw_events --dry-run
+```
+
+`--include` automatically pulls in every table an included table depends on
+via foreign key, transitively -- there's no legitimate reason to want
+`orders` without `users`, since inserting it into an empty target would
+otherwise violate the FK. `--exclude` does **not** cascade the other
+direction: if a remaining table still references an excluded one, that's
+printed as a warning (not blocked), since you might have a valid reason --
+e.g. excluding a static lookup table the target already has identically.
 
 #### Safety guard on `--target`
 
@@ -481,7 +504,7 @@ hosted/team tier (scheduled syncs, SSO, multi-user auth).
 npm test
 ```
 
-72+ tests covering: deterministic masking (same input always -> same
+82+ tests covering: deterministic masking (same input always -> same
 output, keyed per secret) and `partial_mask` (same input always reveals
 the same last 4 characters, with no secret needed at all), PII name-heuristic ordering, content-based
 sampling detection with a mocked Postgres client, the config write/read
@@ -494,9 +517,12 @@ config entries), JSONB path-level detection/masking, the `mask --target`
 non-empty-target safety guard, `--dry-run` (proves no write ever happens
 even if a target client is supplied), the interactive `init` decision logic
 (accept/change/skip, with a missing decision defaulting to skip rather than
-silently accepting), and the `--audit-log` report builder (row counts,
+silently accepting), the `--audit-log` report builder (row counts,
 per-column transformer info, and that connection string passwords never
-leak into the report).
+leak into the report), and `--include`/`--exclude` table filtering
+(FK-ancestor auto-inclusion, transitively through a multi-level chain,
+and the FK-dependency warning when excluding a table something else
+still references).
 
 Everything above has also been verified live against a real Postgres
 instance, not just against mocks.

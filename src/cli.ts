@@ -21,6 +21,11 @@ function collectSample(value: string, previous: Record<string, number>): Record<
   return previous;
 }
 
+function collectList(value: string, previous: string[]): string[] {
+  previous.push(value);
+  return previous;
+}
+
 // -c/--connection-string falls back to $DATABASE_URL (the de facto standard
 // env var basically every DB tool/ORM already reads) so it doesn't have to
 // be re-typed/pasted on every invocation when it's already in the environment.
@@ -77,6 +82,13 @@ program
   .option("--force", "Skip the safety check that refuses to write into a --target that already has data")
   .option("--dry-run", "Read real data and apply transforms, but write nothing -- preview before/after values instead")
   .option("--audit-log <file>", "Write a JSON report of what was masked (tables, row counts, columns touched) to this file")
+  .option(
+    "--include <table>",
+    "Only process this table (repeatable) -- FK dependencies are pulled in automatically",
+    collectList,
+    []
+  )
+  .option("--exclude <table>", "Skip this table entirely (repeatable)", collectList, [])
   .action(async (opts) => {
     await runMask({
       connectionString: resolveConnectionString(opts.connectionString),
@@ -88,6 +100,8 @@ program
       dryRun: opts.dryRun,
       auditLog: opts.auditLog,
       toolVersion: version,
+      include: opts.include.length > 0 ? opts.include : undefined,
+      exclude: opts.exclude.length > 0 ? opts.exclude : undefined,
     });
   });
 

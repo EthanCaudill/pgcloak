@@ -4,6 +4,7 @@ import { introspectDatabase } from "../lib/introspect.js";
 import { readConfig } from "../lib/config.js";
 import { findNonEmptyTargetTables, maskDatabase } from "../lib/mask.js";
 import { buildAuditReport } from "../lib/audit.js";
+import { filterTables } from "../lib/tableFilter.js";
 import type { AuditTarget } from "../lib/audit.js";
 import type { SubsetSpec } from "../lib/types.js";
 
@@ -17,6 +18,8 @@ export interface MaskOptions {
   dryRun?: boolean;
   auditLog?: string;
   toolVersion: string;
+  include?: string[];
+  exclude?: string[];
 }
 
 function formatPreviewValue(value: unknown): string {
@@ -38,7 +41,16 @@ export async function runMask(options: MaskOptions): Promise<void> {
 
   try {
     const config = await readConfig(options.config);
-    const tables = await introspectDatabase(sourceClient);
+    const allTables = await introspectDatabase(sourceClient);
+
+    const filterResult = filterTables(allTables, { include: options.include, exclude: options.exclude });
+    const tables = filterResult.tables;
+    if (filterResult.autoIncluded.length > 0) {
+      console.log(`Also including (FK dependency of an --include'd table): ${filterResult.autoIncluded.join(", ")}`);
+    }
+    for (const warning of filterResult.warnings) {
+      console.log(`Warning: ${warning}`);
+    }
 
     if (targetClient && !options.force) {
       const nonEmpty = await findNonEmptyTargetTables(targetClient, tables);
