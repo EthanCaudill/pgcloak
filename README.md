@@ -111,7 +111,9 @@ node dist/cli.js scan -c <connection-string>
 
 | Flag | Required | Description |
 |---|---|---|
-| `-c, --connection-string <url>` | yes | Postgres connection string to scan |
+| `-c, --connection-string <url>` | no* | Postgres connection string to scan |
+
+\* One of `-c` or the `DATABASE_URL` environment variable is required; `-c` wins if both are set.
 
 ### `pgcloak init`
 
@@ -125,9 +127,11 @@ node dist/cli.js init -c <connection-string> [options]
 
 | Flag | Required | Default | Description |
 |---|---|---|---|
-| `-c, --connection-string <url>` | yes | | Postgres connection string to introspect |
+| `-c, --connection-string <url>` | no* | | Postgres connection string to introspect |
 | `-o, --out <file>` | no | `anonymize.yaml` | Path to write the config |
 | `-i, --interactive` | no | off | Walk through each finding one at a time |
+
+\* One of `-c` or the `DATABASE_URL` environment variable is required; `-c` wins if both are set.
 
 With `--interactive`, every finding (plain column or json path) is
 presented one at a time:
@@ -162,7 +166,7 @@ node dist/cli.js mask -c <connection-string> [options]
 
 | Flag | Required | Default | Description |
 |---|---|---|---|
-| `-c, --connection-string <url>` | yes | | Source connection string (read-only) |
+| `-c, --connection-string <url>` | no* | | Source connection string, read-only |
 | `-f, --config <file>` | no | `anonymize.yaml` | Path to the config file |
 | `-t, --target <url>` | one of `-t`/`-o`/`--dry-run` | | Target connection string to write masked rows into |
 | `-o, --out <file>` | one of `-t`/`-o`/`--dry-run` | | Write masked data as `INSERT` statements to this SQL file instead |
@@ -170,6 +174,8 @@ node dist/cli.js mask -c <connection-string> [options]
 | `--force` | no | off | Skip the safety check that refuses to write into a `--target` that already has data |
 | `--dry-run` | one of `-t`/`-o`/`--dry-run` | | Apply every transform against real data and print before/after samples, but write nothing anywhere |
 | `--audit-log <file>` | no | | Write a JSON report of what happened to this file |
+
+\* One of `-c` or the `DATABASE_URL` environment variable is required; `-c` wins if both are set. (`--target` has no such fallback -- it's always explicit.)
 
 Exactly one of `--target`, `--out`, or `--dry-run` is required.
 
@@ -197,7 +203,7 @@ before/after values for a few rows per table — no target connection or
 output file needed, and nothing is ever written:
 
 ```bash
-node dist/cli.js mask -c "$DATABASE_URL" --dry-run
+node dist/cli.js mask --dry-run   # picks up $DATABASE_URL automatically
 ```
 
 ```
@@ -264,14 +270,16 @@ node dist/cli.js check -c <connection-string> [options]
 
 | Flag | Required | Default | Description |
 |---|---|---|---|
-| `-c, --connection-string <url>` | yes | | Postgres connection string to check |
+| `-c, --connection-string <url>` | no* | | Postgres connection string to check |
 | `-f, --config <file>` | no | `anonymize.yaml` | Path to the config file |
+
+\* One of `-c` or the `DATABASE_URL` environment variable is required; `-c` wins if both are set.
 
 Wire it into CI right after migrations run, before anything masks or
 copies data:
 
 ```bash
-node dist/cli.js check -c "$DATABASE_URL" || exit 1
+node dist/cli.js check || exit 1   # picks up $DATABASE_URL automatically
 ```
 
 It also (non-fatally) flags stale config entries — rules referencing

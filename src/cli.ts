@@ -21,6 +21,19 @@ function collectSample(value: string, previous: Record<string, number>): Record<
   return previous;
 }
 
+// -c/--connection-string falls back to $DATABASE_URL (the de facto standard
+// env var basically every DB tool/ORM already reads) so it doesn't have to
+// be re-typed/pasted on every invocation when it's already in the environment.
+function resolveConnectionString(value: string | undefined): string {
+  const connectionString = value ?? process.env.DATABASE_URL;
+  if (!connectionString) {
+    throw new Error(
+      "No connection string provided. Pass -c/--connection-string <url> or set the DATABASE_URL environment variable."
+    );
+  }
+  return connectionString;
+}
+
 program
   .name("pgcloak")
   .description("Mask real PII in a Postgres database for safe local development and testing.")
@@ -29,25 +42,29 @@ program
 program
   .command("scan")
   .description("Read-only audit: report likely PII columns without changing anything")
-  .requiredOption("-c, --connection-string <url>", "Postgres connection string to scan")
+  .option("-c, --connection-string <url>", "Postgres connection string to scan (or set DATABASE_URL)")
   .action(async (opts) => {
-    await runScan({ connectionString: opts.connectionString });
+    await runScan({ connectionString: resolveConnectionString(opts.connectionString) });
   });
 
 program
   .command("init")
   .description("Introspect the database and generate a reviewable anonymize.yaml config")
-  .requiredOption("-c, --connection-string <url>", "Postgres connection string to introspect")
+  .option("-c, --connection-string <url>", "Postgres connection string to introspect (or set DATABASE_URL)")
   .option("-o, --out <file>", "Path to write the config", "anonymize.yaml")
   .option("-i, --interactive", "Walk through each finding and accept/change/skip it instead of accepting every suggestion")
   .action(async (opts) => {
-    await runInit({ connectionString: opts.connectionString, out: opts.out, interactive: opts.interactive });
+    await runInit({
+      connectionString: resolveConnectionString(opts.connectionString),
+      out: opts.out,
+      interactive: opts.interactive,
+    });
   });
 
 program
   .command("mask")
   .description("Apply anonymize.yaml and write masked data to a target database or SQL file")
-  .requiredOption("-c, --connection-string <url>", "Source Postgres connection string (read-only)")
+  .option("-c, --connection-string <url>", "Source Postgres connection string, read-only (or set DATABASE_URL)")
   .option("-f, --config <file>", "Path to the config file", "anonymize.yaml")
   .option("-t, --target <url>", "Target Postgres connection string to write masked rows into")
   .option("-o, --out <file>", "Write masked data as INSERT statements to this SQL file instead")
@@ -62,7 +79,7 @@ program
   .option("--audit-log <file>", "Write a JSON report of what was masked (tables, row counts, columns touched) to this file")
   .action(async (opts) => {
     await runMask({
-      connectionString: opts.connectionString,
+      connectionString: resolveConnectionString(opts.connectionString),
       config: opts.config,
       targetConnectionString: opts.target,
       out: opts.out,
@@ -77,10 +94,10 @@ program
 program
   .command("check")
   .description("CI gate: exit non-zero if the schema has PII-shaped columns the config doesn't cover yet")
-  .requiredOption("-c, --connection-string <url>", "Postgres connection string to check")
+  .option("-c, --connection-string <url>", "Postgres connection string to check (or set DATABASE_URL)")
   .option("-f, --config <file>", "Path to the config file", "anonymize.yaml")
   .action(async (opts) => {
-    const ok = await runCheck({ connectionString: opts.connectionString, config: opts.config });
+    const ok = await runCheck({ connectionString: resolveConnectionString(opts.connectionString), config: opts.config });
     if (!ok) process.exitCode = 1;
   });
 
