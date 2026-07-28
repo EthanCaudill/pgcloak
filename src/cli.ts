@@ -53,6 +53,7 @@ program
     {}
   )
   .option("--force", "Skip the safety check that refuses to write into a --target that already has data")
+  .option("--dry-run", "Read real data and apply transforms, but write nothing -- preview before/after values instead")
   .action(async (opts) => {
     await runMask({
       connectionString: opts.connectionString,
@@ -61,6 +62,7 @@ program
       out: opts.out,
       sample: Object.keys(opts.sample).length > 0 ? opts.sample : undefined,
       force: opts.force,
+      dryRun: opts.dryRun,
     });
   });
 

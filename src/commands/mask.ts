@@ -11,17 +11,25 @@ export interface MaskOptions {
   out?: string;
   sample?: SubsetSpec;
   force?: boolean;
+  dryRun?: boolean;
+}
+
+function formatPreviewValue(value: unknown): string {
+  if (value === null || value === undefined) return "null";
+  if (typeof value === "object") return JSON.stringify(value);
+  return String(value);
 }
 
 export async function runMask(options: MaskOptions): Promise<void> {
-  if (!options.targetConnectionString && !options.out) {
-    throw new Error("Specify either --target <connection-string> or --out <file.sql>");
+  if (!options.targetConnectionString && !options.out && !options.dryRun) {
+    throw new Error("Specify --target <connection-string>, --out <file.sql>, or --dry-run");
   }
 
   const sourceClient = await connect(options.connectionString);
-  const targetClient = options.targetConnectionString
-    ? await connect(options.targetConnectionString)
-    : undefined;
+  const targetClient =
+    options.targetConnectionString && !options.dryRun
+      ? await connect(options.targetConnectionString)
+      : undefined;
 
   try {
     const config = await readConfig(options.config);
@@ -38,11 +46,11 @@ export async function runMask(options: MaskOptions): Promise<void> {
       }
     }
 
-    console.log(
-      targetClient
-        ? `Masking into target database...`
-        : `Masking into ${options.out}...`
-    );
+    if (options.dryRun) {
+      console.log("Dry run -- reading real data, applying transforms, writing nothing.\n");
+    } else {
+      console.log(targetClient ? `Masking into target database...` : `Masking into ${options.out}...`);
+    }
     if (options.sample) {
       const summary = Object.entries(options.sample).map(([t, n]) => `${t}=${n}`).join(", ");
       console.log(`Subsetting from root table(s): ${summary}`);
@@ -52,14 +60,35 @@ export async function runMask(options: MaskOptions): Promise<void> {
       sourceClient,
       tables,
       config,
-      { targetClient, outFile: options.out },
+      { targetClient, outFile: options.out, dryRun: options.dryRun },
       options.sample,
       (progress) => {
-        process.stdout.write(`\r  ${progress.table}: ${progress.rowsWritten} rows`.padEnd(60));
+        if (!options.dryRun) {
+          process.stdout.write(`\r  ${progress.table}: ${progress.rowsWritten} rows`.padEnd(60));
+          return;
+        }
+
+        if (progress.sample) {
+          console.log(`${progress.table}:`);
+          for (const { before, after } of progress.sample) {
+            const changedColumns = Object.keys(after).filter(
+              (col) => JSON.stringify(before[col]) !== JSON.stringify(after[col])
+            );
+            if (changedColumns.length === 0) {
+              console.log(`  (no configured rules changed this row)`);
+              continue;
+            }
+            for (const col of changedColumns) {
+              console.log(`  ${col}: ${formatPreviewValue(before[col])} -> ${formatPreviewValue(after[col])}`);
+            }
+            console.log("");
+          }
+        }
+        console.log(`  ${progress.rowsWritten} row(s) in ${progress.table} would be written\n`);
       }
     );
 
-    console.log("\nDone.");
+    console.log(options.dryRun ? "Dry run complete -- no data was written." : "\nDone.");
   } finally {
     await sourceClient.end();
     if (targetClient) await targetClient.end();

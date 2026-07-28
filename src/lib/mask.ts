@@ -10,12 +10,23 @@ export interface MaskTarget {
   targetClient?: Client;
   /** Or write masked rows as INSERT statements to a SQL file. */
   outFile?: string;
+  /** Or don't write anything at all -- just stream through real data and report what would happen. */
+  dryRun?: boolean;
+}
+
+export interface RowSample {
+  before: Record<string, unknown>;
+  after: Record<string, unknown>;
 }
 
 export interface MaskProgress {
   table: string;
   rowsWritten: number;
+  /** Populated only for dry runs, only on each table's first batch: a few real before/after rows. */
+  sample?: RowSample[];
 }
+
+const DRY_RUN_SAMPLE_SIZE = 3;
 
 /**
  * Pre-flight safety check for `mask --target`: returns the names of tables
@@ -196,7 +207,8 @@ export async function maskDatabase(
     }
   }
 
-  const fileStream = target.outFile ? createWriteStream(target.outFile, { encoding: "utf8" }) : null;
+  const fileStream =
+    target.outFile && !target.dryRun ? createWriteStream(target.outFile, { encoding: "utf8" }) : null;
   const orderedTables = sortTablesByDependency(tables);
   const includedIds = new Map<string, Set<string>>();
 
@@ -231,6 +243,7 @@ async function maskTable(
 
   await sourceClient.query("BEGIN");
   let rowsWritten = 0;
+  let firstBatch = true;
   try {
     await sourceClient.query(`DECLARE "${cursorName}" NO SCROLL CURSOR FOR ${plan.sql}`, plan.params);
 
@@ -246,15 +259,24 @@ async function maskTable(
 
       const maskedRows = batch.rows.map((row) => maskRow(row, columnNames, rules, config.seedSecret));
 
-      if (target.targetClient) {
-        await insertBatch(target.targetClient, table, columnNames, maskedRows);
-      }
-      if (fileStream) {
-        writeInsertStatements(fileStream, table, columnNames, maskedRows);
+      if (!target.dryRun) {
+        if (target.targetClient) {
+          await insertBatch(target.targetClient, table, columnNames, maskedRows);
+        }
+        if (fileStream) {
+          writeInsertStatements(fileStream, table, columnNames, maskedRows);
+        }
       }
 
       rowsWritten += maskedRows.length;
-      onProgress?.({ table: table.name, rowsWritten });
+      const sample =
+        target.dryRun && firstBatch
+          ? batch.rows
+              .slice(0, DRY_RUN_SAMPLE_SIZE)
+              .map((row, i) => ({ before: row, after: maskedRows[i] }))
+          : undefined;
+      firstBatch = false;
+      onProgress?.({ table: table.name, rowsWritten, sample });
     }
 
     await sourceClient.query(`CLOSE "${cursorName}"`);

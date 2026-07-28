@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { Client } from "pg";
-import { findNonEmptyTargetTables, maskRow, planTableQuery, sortTablesByDependency, sqlLiteral } from "./mask.js";
-import type { ColumnInfo, ColumnRule, TableInfo } from "./types.js";
+import {
+  findNonEmptyTargetTables,
+  maskDatabase,
+  maskRow,
+  planTableQuery,
+  sortTablesByDependency,
+  sqlLiteral,
+} from "./mask.js";
+import type { MaskProgress } from "./mask.js";
+import type { AnonymizeConfig, ColumnInfo, ColumnRule, TableInfo } from "./types.js";
 
 function col(
   name: string,
@@ -227,6 +235,80 @@ describe("findNonEmptyTargetTables", () => {
     const client = mockTargetClient({ users: false, new_table: "missing" });
 
     await expect(findNonEmptyTargetTables(client, tables)).resolves.toEqual([]);
+  });
+});
+
+describe("maskDatabase dry run", () => {
+  function mockSourceClient(fixtureRows: Record<string, unknown>[]): Client {
+    let cursorRows: Record<string, unknown>[] = [];
+    let fetched = false;
+    return {
+      query: async (sql: string) => {
+        if (/^DECLARE/.test(sql)) {
+          cursorRows = [...fixtureRows];
+          fetched = false;
+          return { rows: [] };
+        }
+        if (/^FETCH FORWARD/.test(sql)) {
+          if (fetched) return { rows: [] };
+          fetched = true;
+          return { rows: cursorRows };
+        }
+        return { rows: [] }; // BEGIN / COMMIT / ROLLBACK / CLOSE
+      },
+    } as unknown as Client;
+  }
+
+  const usersTable: TableInfo = {
+    schema: "public",
+    name: "users",
+    columns: [col("id", null, true), col("email")],
+    estimatedRowCount: 2,
+  };
+
+  const config: AnonymizeConfig = {
+    version: 1,
+    seedSecret: "test-secret",
+    tables: { users: { columns: { email: { transformer: "fake_email" } } } },
+  };
+
+  it("never issues a write, even when a target client is supplied", async () => {
+    const insertCalls: string[] = [];
+    const targetClient = {
+      query: async (sql: string) => {
+        insertCalls.push(sql);
+        return { rows: [] };
+      },
+    } as unknown as Client;
+
+    const sourceClient = mockSourceClient([
+      { id: 1, email: "alice@example.com" },
+      { id: 2, email: "bob@example.com" },
+    ]);
+
+    await maskDatabase(sourceClient, [usersTable], config, { targetClient, dryRun: true });
+
+    expect(insertCalls).toEqual([]);
+  });
+
+  it("reports a before/after sample of real transformed rows on the first batch", async () => {
+    const sourceClient = mockSourceClient([
+      { id: 1, email: "alice@example.com" },
+      { id: 2, email: "bob@example.com" },
+    ]);
+
+    const progresses: MaskProgress[] = [];
+    await maskDatabase(sourceClient, [usersTable], config, { dryRun: true }, undefined, (p) =>
+      progresses.push(p)
+    );
+
+    expect(progresses).toHaveLength(1);
+    expect(progresses[0].rowsWritten).toBe(2);
+    expect(progresses[0].sample).toHaveLength(2);
+    expect(progresses[0].sample![0].before.email).toBe("alice@example.com");
+    expect(progresses[0].sample![0].after.email).not.toBe("alice@example.com");
+    expect(progresses[0].sample![0].before.id).toBe(1);
+    expect(progresses[0].sample![0].after.id).toBe(1); // no rule on id -- untouched
   });
 });
 

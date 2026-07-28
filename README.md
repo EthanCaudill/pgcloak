@@ -17,7 +17,15 @@ Working name only — check npm availability before publishing.
    Optionally pass `--sample table=count` to subset instead of copying
    everything -- see below. Refuses to write into a `--target` that already
    has data in it (a typo'd connection string is the classic way a tool like
-   this causes real damage) unless you pass `--force`.
+   this causes real damage) unless you pass `--force`. Pass `--dry-run`
+   instead of `--target`/`--out` to read real data, apply every configured
+   transform, and print real before/after values for a few rows per table --
+   writes nothing anywhere. This is the way to sanity-check `anonymize.yaml`
+   before ever pointing this at production:
+
+   ```bash
+   node dist/cli.js mask -c "$DATABASE_URL" --dry-run
+   ```
 4. `pgmask check` — CI gate. Re-runs the same PII detection as `scan`, diffs
    it against `anonymize.yaml`, and exits non-zero if the live schema has a
    PII-shaped column the config doesn't cover -- e.g. a migration just added
@@ -141,5 +149,7 @@ FK-cascaded filtering, multi-parent AND conditions, and falling back to a
 full copy for unrelated lookup tables), the `check` CI-gate diff logic
 (newly-added uncovered PII columns/json paths, stale config entries for
 dropped tables/columns), JSONB path-level detection/masking (name and
-content-based key detection, leaving non-matching keys untouched), and the
-`mask --target` non-empty-target safety guard.
+content-based key detection, leaving non-matching keys untouched), the
+`mask --target` non-empty-target safety guard, and `--dry-run` (proves no
+write ever happens even if a target client is supplied, and that the
+before/after sample reflects real transformed data).
