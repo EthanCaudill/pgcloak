@@ -17,7 +17,7 @@ export type { MaskProgress, MaskTarget, RowSample, TableQueryPlan } from "./lib/
 export { applyFindingDecisions, createLineReader } from "./lib/interactive.js";
 export type { FindingDecision, LineReader } from "./lib/interactive.js";
 export { buildAuditReport, sanitizeConnectionString } from "./lib/audit.js";
-export type { AuditReport, AuditReportInput, AuditTarget } from "./lib/audit.js";
+export type { AuditReport, AuditReportInput, AuditTarget, MaskedColumn } from "./lib/audit.js";
 export { readAuditReports, renderDashboardHtml } from "./lib/dashboard.js";
 export { transformValue } from "./transformers/index.js";
 export type {

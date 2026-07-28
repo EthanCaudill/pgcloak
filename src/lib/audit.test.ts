@@ -59,8 +59,22 @@ describe("buildAuditReport", () => {
     });
 
     expect(report.tables).toEqual([
-      { name: "users", rowsWritten: 100, columnsMasked: ["email", "ssn"] },
-      { name: "orders", rowsWritten: 250, columnsMasked: ["metadata.email", "metadata.card"] },
+      {
+        name: "users",
+        rowsWritten: 100,
+        columnsMasked: [
+          { column: "email", transformer: "fake_email" },
+          { column: "ssn", transformer: "redact" },
+        ],
+      },
+      {
+        name: "orders",
+        rowsWritten: 250,
+        columnsMasked: [
+          { column: "metadata.email", transformer: "fake_email" },
+          { column: "metadata.card", transformer: "redact" },
+        ],
+      },
       { name: "lookup_table", rowsWritten: 5, columnsMasked: [] },
     ]);
     expect(report.totalRowsWritten).toBe(355);

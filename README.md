@@ -229,12 +229,21 @@ Writes a JSON report after any run (real, `--out`, or `--dry-run`):
   "forced": false,
   "totalRowsWritten": 17,
   "tables": [
-    { "name": "users", "rowsWritten": 5, "columnsMasked": ["email", "first_name", "last_name", "phone", "ssn", "ip_address"] },
-    { "name": "orders", "rowsWritten": 6, "columnsMasked": ["customer_email"] },
-    { "name": "payments", "rowsWritten": 6, "columnsMasked": ["card_number", "billing_address"] }
+    {
+      "name": "users", "rowsWritten": 5,
+      "columnsMasked": [
+        { "column": "email", "transformer": "fake_email" },
+        { "column": "ssn", "transformer": "redact" }
+      ]
+    },
+    { "name": "orders", "rowsWritten": 6, "columnsMasked": [{ "column": "customer_email", "transformer": "fake_email" }] }
   ]
 }
 ```
+
+`columnsMasked` records the transformer applied to each column (or json
+path), not just the column name — this is what the dashboard's
+click-a-table-row detail view is built from.
 
 Connection string passwords are always redacted (`user:***@host:port/db`)
 before they can touch the file, so the report itself is safe to hand to a
@@ -292,11 +301,22 @@ else is silently ignored) and lists them most-recent-first: timestamp,
 duration, source/target (passwords still redacted), row counts, and which
 columns/json paths were masked per table. The directory is re-read on every
 page load rather than cached, so running another `mask --audit-log ...` and
-refreshing the page shows the new run immediately — no restart needed.
+clicking **Refresh** shows the new run immediately — no restart needed.
 
-There's no database, authentication, or persistence beyond the JSON files
-you already have on disk; it's meant as a quick visual layer over data the
-CLI already produces, not a hosted team dashboard.
+The page itself is interactive:
+- **Filter box** — narrows the visible runs by source, target, table, or
+  column name as you type.
+- **Sort dropdown** — most recent, oldest, most rows, or longest duration.
+- **Click a table row** for a detail view: every masked column in that table
+  alongside the exact transformer applied to it (`email → fake_email`,
+  `ssn → redact`, ...) — the actual audit trail, not just a column list.
+- **Click a run's header** to collapse/expand it (plain `<details>`, no
+  custom JS needed for that part).
+
+There's no database, authentication, or auto-refresh/polling, and no
+persistence beyond the JSON files you already have on disk; it's meant as a
+quick interactive layer over data the CLI already produces, not a hosted
+team dashboard.
 
 ## The config file (`anonymize.yaml`)
 
@@ -489,7 +509,7 @@ single-user `dashboard` command.
 npm test
 ```
 
-75+ tests covering: deterministic masking (same input always -> same
+78+ tests covering: deterministic masking (same input always -> same
 output, keyed per secret), PII name-heuristic ordering, content-based
 sampling detection with a mocked Postgres client, the config write/read
 round trip, the FK-dependency table ordering used by `mask` (including
@@ -503,9 +523,11 @@ even if a target client is supplied), the interactive `init` decision logic
 (accept/change/skip, with a missing decision defaulting to skip rather than
 silently accepting), the `--audit-log` report builder (row counts, masked
 columns/json paths, and that connection string passwords never leak into
-the report), and the `dashboard` command (reading/sorting/filtering audit
-report files, and HTML-escaping schema-derived values so a run history page
-can't be used to inject markup into itself).
+the report), and the `dashboard` command (reading audit report files,
+HTML-escaping schema-derived values so a run history page can't be used to
+inject markup into itself, safely embedding report data as JSON without a
+`</script>`-breakout risk, and normalizing legacy `columnsMasked` string
+arrays from audit logs written before per-column transformer tracking).
 
 Everything above has also been verified live against a real Postgres
 instance, not just against mocks.

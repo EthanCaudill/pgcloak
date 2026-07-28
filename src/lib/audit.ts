@@ -15,7 +15,12 @@ export interface AuditReport {
   subset?: SubsetSpec;
   forced: boolean;
   totalRowsWritten: number;
-  tables: Array<{ name: string; rowsWritten: number; columnsMasked: string[] }>;
+  tables: Array<{ name: string; rowsWritten: number; columnsMasked: MaskedColumn[] }>;
+}
+
+export interface MaskedColumn {
+  column: string;
+  transformer: string;
 }
 
 export interface AuditReportInput {
@@ -48,14 +53,16 @@ export function sanitizeConnectionString(connectionString: string): string {
   }
 }
 
-function columnsMaskedFor(tableRule: TableRule | undefined): string[] {
+function columnsMaskedFor(tableRule: TableRule | undefined): MaskedColumn[] {
   if (!tableRule) return [];
-  const result: string[] = [];
+  const result: MaskedColumn[] = [];
   for (const [column, rule] of Object.entries(tableRule.columns)) {
     if (rule.jsonPaths) {
-      for (const path of Object.keys(rule.jsonPaths)) result.push(`${column}.${path}`);
+      for (const [path, pathRule] of Object.entries(rule.jsonPaths)) {
+        result.push({ column: `${column}.${path}`, transformer: pathRule.transformer });
+      }
     } else {
-      result.push(column);
+      result.push({ column, transformer: rule.transformer });
     }
   }
   return result;

@@ -25,7 +25,7 @@ function sampleReport(overrides: Partial<AuditReport> = {}): AuditReport {
     target: { type: "dry-run" },
     forced: false,
     totalRowsWritten: 10,
-    tables: [{ name: "users", rowsWritten: 10, columnsMasked: ["email"] }],
+    tables: [{ name: "users", rowsWritten: 10, columnsMasked: [{ column: "email", transformer: "fake_email" }] }],
     ...overrides,
   };
 }
@@ -80,7 +80,9 @@ describe("renderDashboardHtml", () => {
   it("escapes HTML special characters in schema-derived fields", () => {
     const malicious = sampleReport({
       source: "postgres://<script>alert(1)</script>@localhost/db",
-      tables: [{ name: "<img src=x>", rowsWritten: 1, columnsMasked: ["</td><b>evil</b>"] }],
+      tables: [
+        { name: "<img src=x>", rowsWritten: 1, columnsMasked: [{ column: "</td><b>evil</b>", transformer: "redact" }] },
+      ],
     });
 
     const html = renderDashboardHtml([malicious], "/some/dir");
@@ -89,5 +91,41 @@ describe("renderDashboardHtml", () => {
     expect(html).not.toContain("<img src=x>");
     expect(html).not.toContain("</td><b>evil</b>");
     expect(html).toContain("&lt;script&gt;");
+  });
+
+  it("embeds each run's data with data-run-index/data-table-index on its table rows", () => {
+    const html = renderDashboardHtml([sampleReport(), sampleReport({ startedAt: "2026-01-02T00:00:00.000Z" })], "/d");
+
+    expect(html).toContain('data-run-index="0"');
+    expect(html).toContain('data-run-index="1"');
+    expect(html).toContain('data-table-index="0"');
+  });
+
+  it("embeds the reports as JSON with per-column transformer info, safe from a </script> breakout", () => {
+    const withClosingScript = sampleReport({
+      tables: [
+        {
+          name: "users",
+          rowsWritten: 1,
+          columnsMasked: [{ column: "</script><script>alert(1)</script>", transformer: "redact" }],
+        },
+      ],
+    });
+
+    const html = renderDashboardHtml([withClosingScript], "/d");
+
+    expect(html).not.toMatch(/<\/script>\s*<script>alert/);
+    expect(html).toContain('"transformer":"redact"');
+  });
+
+  it("normalizes a legacy columnsMasked string[] (pre-transformer-tracking audit logs) instead of crashing", () => {
+    const legacy = sampleReport({
+      tables: [{ name: "users", rowsWritten: 1, columnsMasked: ["email", "ssn"] as unknown as AuditReport["tables"][number]["columnsMasked"] }],
+    });
+
+    expect(() => renderDashboardHtml([legacy], "/d")).not.toThrow();
+    const html = renderDashboardHtml([legacy], "/d");
+    expect(html).toContain("email");
+    expect(html).toContain("ssn");
   });
 });
