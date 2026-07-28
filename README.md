@@ -160,6 +160,14 @@ loading a whole table into memory), applies the configured transformer per
 column, and writes the result somewhere: a target database, a SQL file, or
 nowhere at all (`--dry-run`).
 
+Progress is shown per table as it runs. When a total is knowable, it's a
+real percentage and ETA, not just a counter -- `users: 250 / ~1000 rows
+(25%, ~12s remaining)`. That total comes from `pg_class.reltuples` on a
+full-copy run, or from the exact requested count on a `--sample` root
+table; a cascaded (non-root) table during subsetting, or an un-ANALYZEd
+table with no usable estimate, falls back to a plain row count instead of
+guessing.
+
 ```bash
 node dist/cli.js mask -c <connection-string> [options]
 ```
@@ -504,7 +512,7 @@ hosted/team tier (scheduled syncs, SSO, multi-user auth).
 npm test
 ```
 
-82+ tests covering: deterministic masking (same input always -> same
+95+ tests covering: deterministic masking (same input always -> same
 output, keyed per secret) and `partial_mask` (same input always reveals
 the same last 4 characters, with no secret needed at all), PII name-heuristic ordering, content-based
 sampling detection with a mocked Postgres client, the config write/read
@@ -519,10 +527,12 @@ even if a target client is supplied), the interactive `init` decision logic
 (accept/change/skip, with a missing decision defaulting to skip rather than
 silently accepting), the `--audit-log` report builder (row counts,
 per-column transformer info, and that connection string passwords never
-leak into the report), and `--include`/`--exclude` table filtering
+leak into the report), `--include`/`--exclude` table filtering
 (FK-ancestor auto-inclusion, transitively through a multi-level chain,
 and the FK-dependency warning when excluding a table something else
-still references).
+still references), and the progress-line formatter (percentage/ETA math,
+capping at 100% against a stale estimate, and falling back to a plain
+count when no total is knowable).
 
 Everything above has also been verified live against a real Postgres
 instance, not just against mocks.

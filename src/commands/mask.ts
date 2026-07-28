@@ -5,6 +5,7 @@ import { readConfig } from "../lib/config.js";
 import { findNonEmptyTargetTables, maskDatabase } from "../lib/mask.js";
 import { buildAuditReport } from "../lib/audit.js";
 import { filterTables } from "../lib/tableFilter.js";
+import { computeExpectedTotals, formatProgressLine } from "../lib/progress.js";
 import type { AuditTarget } from "../lib/audit.js";
 import type { SubsetSpec } from "../lib/types.js";
 
@@ -75,6 +76,8 @@ export async function runMask(options: MaskOptions): Promise<void> {
 
     const rowsWrittenByTable = new Map<string, number>();
     const startedAt = new Date();
+    const expectedTotals = computeExpectedTotals(tables, options.sample);
+    const tableStartTimes = new Map<string, number>();
 
     await maskDatabase(
       sourceClient,
@@ -86,7 +89,14 @@ export async function runMask(options: MaskOptions): Promise<void> {
         rowsWrittenByTable.set(progress.table, progress.rowsWritten);
 
         if (!options.dryRun) {
-          process.stdout.write(`\r  ${progress.table}: ${progress.rowsWritten} rows`.padEnd(60));
+          if (!tableStartTimes.has(progress.table)) tableStartTimes.set(progress.table, Date.now());
+          const line = formatProgressLine({
+            table: progress.table,
+            rowsWritten: progress.rowsWritten,
+            expectedTotal: expectedTotals.get(progress.table),
+            elapsedMs: Date.now() - tableStartTimes.get(progress.table)!,
+          });
+          process.stdout.write(`\r  ${line}`.padEnd(70));
           return;
         }
 
