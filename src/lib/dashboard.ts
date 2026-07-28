@@ -60,12 +60,6 @@ function formatTarget(target: AuditReport["target"]): string {
   return `database: ${escapeHtml(target.connection)}`;
 }
 
-function targetTag(target: AuditReport["target"]): { label: string; cssClass: string } {
-  if (target.type === "dry-run") return { label: "dry run", cssClass: "tag-dry" };
-  if (target.type === "file") return { label: "file", cssClass: "tag-file" };
-  return { label: "database", cssClass: "tag-db" };
-}
-
 function renderRun(report: AuditReport): string {
   const tableRows = report.tables
     .map(
@@ -73,112 +67,46 @@ function renderRun(report: AuditReport): string {
         <tr>
           <td>${escapeHtml(t.name)}</td>
           <td>${t.rowsWritten}</td>
-          <td>${t.columnsMasked.length > 0 ? escapeHtml(t.columnsMasked.join(", ")) : '<span class="dim">none</span>'}</td>
+          <td>${t.columnsMasked.length > 0 ? escapeHtml(t.columnsMasked.join(", ")) : "none"}</td>
         </tr>`
     )
     .join("");
 
-  const tag = targetTag(report.target);
+  const flags = [report.target.type, report.forced ? "--force" : null].filter(Boolean).join(", ");
 
   return `
-    <article class="run">
-      <div class="run-head">
-        <div class="run-time">${escapeHtml(new Date(report.startedAt).toLocaleString())}</div>
-        <div class="run-tags">
-          <span class="tag ${tag.cssClass}">${tag.label}</span>
-          <span class="tag tag-duration">${report.durationMs}ms</span>
-          ${report.forced ? '<span class="tag tag-forced">--force</span>' : ""}
-        </div>
-      </div>
-      <div class="run-meta">
-        <div><span class="meta-label">source</span><code>${escapeHtml(report.source)}</code></div>
-        <div><span class="meta-label">target</span><code>${formatTarget(report.target)}</code></div>
-        ${report.subset ? `<div><span class="meta-label">subset</span><code>${escapeHtml(JSON.stringify(report.subset))}</code></div>` : ""}
-        <div><span class="meta-label">rows written</span><strong>${report.totalRowsWritten}</strong></div>
-      </div>
-      <table>
-        <thead><tr><th>Table</th><th>Rows</th><th>Columns masked</th></tr></thead>
-        <tbody>${tableRows || '<tr><td colspan="3" class="dim">no tables processed</td></tr>'}</tbody>
+    <div class="run">
+      <div class="run-head">${escapeHtml(new Date(report.startedAt).toLocaleString())} (${report.durationMs}ms, ${flags})</div>
+      <table class="meta-table">
+        <tr><td>source</td><td>${escapeHtml(report.source)}</td></tr>
+        <tr><td>target</td><td>${formatTarget(report.target)}</td></tr>
+        ${report.subset ? `<tr><td>subset</td><td>${escapeHtml(JSON.stringify(report.subset))}</td></tr>` : ""}
+        <tr><td>rows written</td><td>${report.totalRowsWritten}</td></tr>
       </table>
-    </article>`;
+      <table>
+        <thead><tr><th>table</th><th>rows</th><th>columns masked</th></tr></thead>
+        <tbody>${tableRows || '<tr><td colspan="3">no tables processed</td></tr>'}</tbody>
+      </table>
+    </div>`;
 }
 
 const STYLE = `
-  :root {
-    --bg: #f5f6fa; --card: #ffffff; --border: #e4e6ef; --text: #1a1d29; --muted: #6b7280;
-    --accent: #4f46e5; --accent-soft: #eef2ff;
-    --tag-db-bg: #dbeafe; --tag-db-fg: #1e40af;
-    --tag-file-bg: #ede9fe; --tag-file-fg: #5b21b6;
-    --tag-dry-bg: #d1fae5; --tag-dry-fg: #065f46;
-    --tag-forced-bg: #fef3c7; --tag-forced-fg: #92400e;
-    --tag-duration-bg: #f1f2f6; --tag-duration-fg: #4b5563;
-    --thead-bg: #fafafe;
-  }
+  body { font-family: Verdana, Geneva, sans-serif; background: #fff; color: #222; margin: 0; padding: 1.5rem; font-size: 13px; }
   @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #0e0f14; --card: #171922; --border: #262936; --text: #e7e8ee; --muted: #8b90a3;
-      --accent: #818cf8; --accent-soft: #1e2036;
-      --tag-db-bg: #1e2f52; --tag-db-fg: #93c5fd;
-      --tag-file-bg: #2f2352; --tag-file-fg: #c4b5fd;
-      --tag-dry-bg: #113328; --tag-dry-fg: #6ee7b7;
-      --tag-forced-bg: #3a2c0e; --tag-forced-fg: #fcd34d;
-      --tag-duration-bg: #20232e; --tag-duration-fg: #a7abba;
-      --thead-bg: #1b1e29;
-    }
+    body { background: #1e1e1e; color: #ccc; }
+    a { color: #8ab4f8; }
+    table, .run { border-color: #444 !important; }
+    thead { background: #2a2a2a !important; }
   }
-  * { box-sizing: border-box; }
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background: var(--bg); color: var(--text);
-    margin: 0; padding: 2.5rem 1.5rem 4rem;
-  }
-  .page { max-width: 880px; margin: 0 auto; }
-  .topbar { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.75rem; }
-  .brand { font-size: 1.35rem; font-weight: 700; letter-spacing: -0.02em; display: flex; align-items: center; gap: 0.5rem; }
-  .brand-mark { color: var(--accent); font-size: 1.1rem; }
-  .watching { color: var(--muted); font-size: 0.85rem; }
-  .watching code { color: var(--text); }
-  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.85em; }
-
-  .stats { display: flex; gap: 0.75rem; margin-bottom: 1.75rem; flex-wrap: wrap; }
-  .stat {
-    flex: 1; min-width: 140px; background: var(--card); border: 1px solid var(--border);
-    border-radius: 12px; padding: 0.9rem 1.1rem;
-  }
-  .stat-value { display: block; font-size: 1.5rem; font-weight: 700; color: var(--accent); }
-  .stat-label { display: block; font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; margin-top: 0.15rem; }
-
-  .empty {
-    color: var(--muted); padding: 3rem 1.5rem; text-align: center;
-    border: 1.5px dashed var(--border); border-radius: 14px; background: var(--card);
-  }
-  .empty code { background: var(--accent-soft); padding: 0.15rem 0.4rem; border-radius: 5px; }
-
-  .run {
-    background: var(--card); border: 1px solid var(--border); border-radius: 14px;
-    padding: 1.25rem 1.4rem; margin-bottom: 1rem;
-    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
-    transition: box-shadow 0.15s ease, transform 0.15s ease;
-  }
-  .run:hover { box-shadow: 0 4px 14px rgba(16, 24, 40, 0.08); transform: translateY(-1px); }
-  .run-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.85rem; }
-  .run-time { font-weight: 600; font-size: 0.95rem; }
-  .run-tags { display: flex; gap: 0.4rem; flex-wrap: wrap; }
-  .tag { font-size: 0.72rem; font-weight: 600; border-radius: 999px; padding: 0.2rem 0.6rem; letter-spacing: 0.01em; }
-  .tag-db { background: var(--tag-db-bg); color: var(--tag-db-fg); }
-  .tag-file { background: var(--tag-file-bg); color: var(--tag-file-fg); }
-  .tag-dry { background: var(--tag-dry-bg); color: var(--tag-dry-fg); }
-  .tag-forced { background: var(--tag-forced-bg); color: var(--tag-forced-fg); }
-  .tag-duration { background: var(--tag-duration-bg); color: var(--tag-duration-fg); }
-
-  .run-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.5rem 1.5rem; margin-bottom: 1rem; font-size: 0.85rem; }
-  .meta-label { display: block; color: var(--muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 0.15rem; }
-
-  table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
-  thead { background: var(--thead-bg); }
-  th { text-align: left; padding: 0.5rem 0.6rem; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 600; }
-  td { text-align: left; padding: 0.5rem 0.6rem; border-top: 1px solid var(--border); }
-  .dim { color: var(--muted); font-style: italic; }
+  h1 { font-size: 1.1rem; font-weight: bold; margin: 0 0 0.25rem; }
+  .watching { color: #666; margin: 0 0 1rem; }
+  .empty { color: #666; padding: 1rem; border: 1px solid #ccc; }
+  .run { border: 1px solid #ccc; padding: 0.6rem 0.8rem; margin-bottom: 0.75rem; }
+  .run-head { font-weight: bold; margin-bottom: 0.5rem; }
+  table { border-collapse: collapse; width: 100%; margin-bottom: 0.5rem; }
+  .meta-table td:first-child { color: #666; width: 1%; white-space: nowrap; padding-right: 1rem; }
+  th, td { text-align: left; padding: 0.2rem 0.4rem; border: 1px solid #ddd; vertical-align: top; }
+  thead { background: #f0f0f0; }
 `;
 
 /**
@@ -187,19 +115,15 @@ const STYLE = `
  * to unit test independent of the HTTP server or filesystem.
  */
 export function renderDashboardHtml(reports: AuditReport[], dir: string): string {
-  const stats =
+  const summary =
     reports.length > 0
-      ? `<div class="stats">
-          <div class="stat"><span class="stat-value">${reports.length}</span><span class="stat-label">run${reports.length === 1 ? "" : "s"}</span></div>
-          <div class="stat"><span class="stat-value">${reports.reduce((sum, r) => sum + r.totalRowsWritten, 0)}</span><span class="stat-label">rows masked</span></div>
-          <div class="stat"><span class="stat-value">${escapeHtml(new Date(reports[0].startedAt).toLocaleString())}</span><span class="stat-label">last run</span></div>
-        </div>`
+      ? `<p class="watching">${reports.length} run(s), ${reports.reduce((sum, r) => sum + r.totalRowsWritten, 0)} total rows masked, last run ${escapeHtml(new Date(reports[0].startedAt).toLocaleString())}</p>`
       : "";
 
   const body =
     reports.length === 0
       ? `<div class="empty">No audit reports found in <code>${escapeHtml(dir)}</code>.<br>Run <code>pgcloak mask --audit-log &lt;file&gt;.json</code> to generate one.</div>`
-      : `<div class="runs">${reports.map(renderRun).join("")}</div>`;
+      : reports.map(renderRun).join("");
 
   return `<!doctype html>
 <html>
@@ -210,14 +134,10 @@ export function renderDashboardHtml(reports: AuditReport[], dir: string): string
   <style>${STYLE}</style>
 </head>
 <body>
-  <div class="page">
-    <div class="topbar">
-      <div class="brand"><span class="brand-mark">&#9670;</span> pgcloak dashboard</div>
-      <div class="watching">watching <code>${escapeHtml(dir)}</code></div>
-    </div>
-    ${stats}
-    ${body}
-  </div>
+  <h1>pgcloak dashboard</h1>
+  <p class="watching">watching ${escapeHtml(dir)}</p>
+  ${summary}
+  ${body}
 </body>
 </html>`;
 }
