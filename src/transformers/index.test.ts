@@ -81,3 +81,28 @@ describe("preserve_format", () => {
     expect(result.slice(3)).toMatch(/^\d{4}$/);
   });
 });
+
+describe("partial_mask", () => {
+  it("masks every character except the last 4, preserving length", () => {
+    const result = transformValue("partial_mask", "4532015112830366", secret) as string;
+    expect(result).toBe("************0366");
+    expect(result).toHaveLength(16);
+  });
+
+  it("masks the whole value when it's at or under 4 characters, revealing nothing", () => {
+    expect(transformValue("partial_mask", "123", secret)).toBe("***");
+    expect(transformValue("partial_mask", "1234", secret)).toBe("****");
+  });
+
+  it("is deterministic without needing the secret at all -- same input, same output under any secret", () => {
+    const a = transformValue("partial_mask", "4532015112830366", "secret-a");
+    const b = transformValue("partial_mask", "4532015112830366", "secret-b");
+    expect(a).toBe(b);
+    expect(a).toBe("************0366");
+  });
+
+  it("still passes through null/undefined like every other transformer", () => {
+    expect(transformValue("partial_mask", null, secret)).toBeNull();
+    expect(transformValue("partial_mask", undefined, secret)).toBeUndefined();
+  });
+});

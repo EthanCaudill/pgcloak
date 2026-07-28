@@ -51,6 +51,31 @@ function preserveFormat(secret: string, value: string): string {
   });
 }
 
+const PARTIAL_MASK_VISIBLE_CHARS = 4;
+const PARTIAL_MASK_CHAR = "*";
+
+/**
+ * Masks every character except the last 4, preserving length -- the
+ * "•••• 1234" convention used everywhere from bank statements to support
+ * tickets, for cases where a full fake replacement or a full redaction
+ * isn't what's wanted (e.g. support needs to confirm "is this the right
+ * card" without seeing the whole number).
+ *
+ * Deterministic by construction: it's a pure function of the real value,
+ * not seeded fake data, so it needs no secret at all -- the same input
+ * always reveals the same last 4 characters. Values at or under the
+ * visible-character count are masked in full rather than left completely
+ * exposed, since revealing "all of a 3-character value" defeats the point.
+ */
+function partialMask(value: string): string {
+  if (value.length <= PARTIAL_MASK_VISIBLE_CHARS) {
+    return PARTIAL_MASK_CHAR.repeat(value.length);
+  }
+  const masked = PARTIAL_MASK_CHAR.repeat(value.length - PARTIAL_MASK_VISIBLE_CHARS);
+  const visible = value.slice(-PARTIAL_MASK_VISIBLE_CHARS);
+  return masked + visible;
+}
+
 export function transformValue(
   transformer: TransformerName,
   value: unknown,
@@ -86,6 +111,8 @@ export function transformValue(
       return null;
     case "preserve_format":
       return preserveFormat(secret, original);
+    case "partial_mask":
+      return partialMask(original);
     case "none":
       return value;
     default: {

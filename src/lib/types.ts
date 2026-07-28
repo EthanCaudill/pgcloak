@@ -12,6 +12,7 @@ export const TRANSFORMER_NAMES = [
   "redact",
   "null_out",
   "preserve_format",
+  "partial_mask",
   "none",
 ] as const;
 

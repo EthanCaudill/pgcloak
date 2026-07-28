@@ -334,11 +334,16 @@ Any column with no rule in the config is copied through unchanged.
 | `redact` | Replaces the value with the literal string `[REDACTED]` |
 | `null_out` | Replaces the value with `NULL` |
 | `preserve_format` | Scrambles each character in place (letters -> letters, digits -> digits, everything else untouched) — keeps the shape/length of the original value, useful for things like formatted IDs where downstream code validates the shape |
+| `partial_mask` | Masks every character except the last 4 (`4532015112830366` -> `************0366`), preserving length. Values at or under 4 characters are masked in full rather than left fully exposed. The "•••• 1234" convention for card numbers/SSNs/phone numbers where support or debugging needs to confirm *which* value it is without seeing the whole thing |
 | `none` | Leaves the value untouched |
 
-All `fake_*`/`preserve_format` transformers are deterministic: the same
-input value under the same `seedSecret` always produces the same output.
-`null` values always pass through as `null`, regardless of transformer.
+All `fake_*`/`preserve_format` transformers are deterministic via
+`seedSecret`: the same input value under the same secret always produces
+the same output. `partial_mask` is deterministic too, but doesn't need a
+secret at all -- it's a pure function of the real value, not seeded fake
+data, so the same input always reveals the same last 4 characters
+regardless of `seedSecret`. `null` values always pass through as `null`,
+regardless of transformer.
 
 ### Deterministic masking
 
@@ -468,8 +473,9 @@ hosted/team tier (scheduled syncs, SSO, multi-user auth).
 npm test
 ```
 
-68+ tests covering: deterministic masking (same input always -> same
-output, keyed per secret), PII name-heuristic ordering, content-based
+72+ tests covering: deterministic masking (same input always -> same
+output, keyed per secret) and `partial_mask` (same input always reveals
+the same last 4 characters, with no secret needed at all), PII name-heuristic ordering, content-based
 sampling detection with a mocked Postgres client, the config write/read
 round trip, the FK-dependency table ordering used by `mask` (including
 self-referencing and circular-FK edge cases), the subsetting query planner
