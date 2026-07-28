@@ -35,8 +35,9 @@ program
   .description("Introspect the database and generate a reviewable anonymize.yaml config")
   .requiredOption("-c, --connection-string <url>", "Postgres connection string to introspect")
   .option("-o, --out <file>", "Path to write the config", "anonymize.yaml")
+  .option("-i, --interactive", "Walk through each finding and accept/change/skip it instead of accepting every suggestion")
   .action(async (opts) => {
-    await runInit({ connectionString: opts.connectionString, out: opts.out });
+    await runInit({ connectionString: opts.connectionString, out: opts.out, interactive: opts.interactive });
   });
 
 program

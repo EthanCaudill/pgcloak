@@ -1,15 +1,21 @@
-export type TransformerName =
-  | "fake_email"
-  | "fake_full_name"
-  | "fake_first_name"
-  | "fake_last_name"
-  | "fake_phone"
-  | "fake_address"
-  | "fake_ip"
-  | "redact"
-  | "null_out"
-  | "preserve_format"
-  | "none";
+// The array is the source of truth; TransformerName is derived from it so a
+// list of "every valid transformer" (e.g. for an interactive picker) can
+// never drift out of sync with the type.
+export const TRANSFORMER_NAMES = [
+  "fake_email",
+  "fake_full_name",
+  "fake_first_name",
+  "fake_last_name",
+  "fake_phone",
+  "fake_address",
+  "fake_ip",
+  "redact",
+  "null_out",
+  "preserve_format",
+  "none",
+] as const;
+
+export type TransformerName = (typeof TRANSFORMER_NAMES)[number];
 
 export interface ColumnInfo {
   name: string;

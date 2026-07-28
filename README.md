@@ -11,6 +11,9 @@ Working name only — check npm availability before publishing.
 2. `pgmask init` — introspects the schema, samples data, and writes `anonymize.yaml`.
    **Review this file before running `mask`** — it's the whole contract, and it's
    meant to be committed to git and reviewed in PRs like any other config.
+   Pass `-i`/`--interactive` to walk through each finding one at a time instead
+   of accepting every suggestion: accept it, pick a different transformer from
+   a list, or skip it (excluding it from the config entirely).
 3. `pgmask mask` — reads the config, streams every table through a Postgres
    cursor, applies the configured transformer per column, and writes the
    result either into a target database (`--target`) or a `.sql` file (`--out`).
@@ -150,6 +153,8 @@ full copy for unrelated lookup tables), the `check` CI-gate diff logic
 (newly-added uncovered PII columns/json paths, stale config entries for
 dropped tables/columns), JSONB path-level detection/masking (name and
 content-based key detection, leaving non-matching keys untouched), the
-`mask --target` non-empty-target safety guard, and `--dry-run` (proves no
-write ever happens even if a target client is supplied, and that the
-before/after sample reflects real transformed data).
+`mask --target` non-empty-target safety guard, `--dry-run` (proves no write
+ever happens even if a target client is supplied, and that the before/after
+sample reflects real transformed data), and the interactive `init` decision
+logic (accept/change/skip, including a missing decision defaulting to skip
+rather than silently accepting).
