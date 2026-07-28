@@ -42,8 +42,16 @@ decides what's sensitive on your behalf.
 
 ## Installation
 
-Not yet published to npm (see [Current scope](#current-scope-v01)).
-For now, build from source:
+```bash
+npm install -g @ethancaudill/pgmask
+```
+
+This installs the `pgmask` command (the package is published under a scoped
+name — `@ethancaudill/pgmask` — since npm's registry blocked the plain
+`pgmask` name as too similar to an existing unrelated package; the CLI
+command itself is unaffected).
+
+Or build from source:
 
 ```bash
 git clone https://github.com/EthanCaudill/pgmask.git
@@ -54,8 +62,8 @@ npm test        # optional, but a good way to confirm the build is sound
 ```
 
 Every example below invokes the built CLI directly with `node dist/cli.js`.
-If you `npm link` (or eventually `npm install -g pgmask`), all the same
-commands work as plain `pgmask ...`.
+If you `npm link` (or install globally as above), all the same commands
+work as plain `pgmask ...`.
 
 ## Quickstart
 
@@ -424,7 +432,7 @@ import {
   diffConfigAgainstSchema,
   buildAuditReport,
   transformValue,
-} from "pgmask";
+} from "@ethancaudill/pgmask";
 
 const client = await connect(process.env.DATABASE_URL!);
 const tables = await introspectDatabase(client);
