@@ -1,6 +1,6 @@
 -- Demo schema: enough shape (FKs, a duplicated email across tables, a
 -- unique constraint, payment-card-shaped numbers) to exercise every part of
--- dbmask: introspection, PII sampling, and deterministic cross-table masking.
+-- pgcloak: introspection, PII sampling, and deterministic cross-table masking.
 
 CREATE TABLE users (
     id SERIAL PRIMARY KEY,

@@ -22,7 +22,7 @@ function collectSample(value: string, previous: Record<string, number>): Record<
 }
 
 program
-  .name("dbmask")
+  .name("pgcloak")
   .description("Mask real PII in a Postgres database for safe local development and testing.")
   .version(version);
 

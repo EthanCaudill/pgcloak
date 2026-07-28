@@ -1,4 +1,4 @@
-# dbmask
+# pgcloak
 
 Mask real PII in a Postgres database so local dev/test environments, CI,
 and staging can use data shaped like production without ever exposing it.
@@ -7,13 +7,13 @@ and staging can use data shaped like production without ever exposing it.
 
 Copying production data into local/staging/CI environments is the fastest
 way to get realistic test data — and the fastest way to leak PII into
-places it was never supposed to be. dbmask sits between the two: it
+places it was never supposed to be. pgcloak sits between the two: it
 introspects a real Postgres schema, figures out (with your review) which
 columns actually hold sensitive data, and produces a masked copy that's
 safe to hand to a developer, a CI pipeline, or a support engineer.
 
 Everything is designed around one rule: **nothing gets masked without a
-config you can read, diff, and approve in a PR.** dbmask never silently
+config you can read, diff, and approve in a PR.** pgcloak never silently
 decides what's sensitive on your behalf.
 
 ## What it does
@@ -31,7 +31,7 @@ decides what's sensitive on your behalf.
   FK-dependent table, so the result is small *and* internally consistent.
 - **Previews before writing anything** (`--dry-run`) and **refuses to
   clobber a target that already has data** unless you explicitly force it.
-- **Gates CI** (`dbmask check`) on newly-added PII-shaped columns that
+- **Gates CI** (`pgcloak check`) on newly-added PII-shaped columns that
   nobody's reviewed yet.
 - **Writes audit reports** documenting exactly what a masking run touched,
   with credentials always redacted.
@@ -41,7 +41,7 @@ decides what's sensitive on your behalf.
 ## Installation
 
 ```bash
-npm install -g dbmask
+npm install -g pgcloak
 ```
 
 Or build from source:
@@ -55,11 +55,11 @@ npm test        # optional, but a good way to confirm the build is sound
 ```
 
 (The GitHub repo is still named `pgmask` — an earlier working name — while
-the published package and CLI command are `dbmask`.)
+the published package and CLI command are `pgcloak`.)
 
 Every example below invokes the built CLI directly with `node dist/cli.js`.
 If you `npm link` (or install globally as above), all the same commands
-work as plain `dbmask ...`.
+work as plain `pgcloak ...`.
 
 ## Quickstart
 
@@ -93,12 +93,12 @@ docker exec -it demo-target_db-1 psql -U demo -d demo -c "select * from users;"
 ```
 
 No Docker? Point `-c`/`-t` at any Postgres instance you already have —
-dbmask only needs a normal connection string and `SELECT`/`INSERT`
+pgcloak only needs a normal connection string and `SELECT`/`INSERT`
 privileges (no superuser required).
 
 ## Commands
 
-### `dbmask scan`
+### `pgcloak scan`
 
 Read-only PII audit. Introspects the schema, samples data, and prints what
 it finds — makes no changes, writes no file. Good first step, and safe to
@@ -112,7 +112,7 @@ node dist/cli.js scan -c <connection-string>
 |---|---|---|
 | `-c, --connection-string <url>` | yes | Postgres connection string to scan |
 
-### `dbmask init`
+### `pgcloak init`
 
 Introspects the schema, samples data, and writes `anonymize.yaml` — the
 config `mask` reads later. **Review this file before running `mask`.** It's
@@ -148,7 +148,7 @@ Choice [1-3]:
 Without `--interactive`, every finding is accepted automatically — faster,
 but you should still read the resulting file before trusting it.
 
-### `dbmask mask`
+### `pgcloak mask`
 
 Reads the config, streams every table through a Postgres cursor (never
 loading a whole table into memory), applies the configured transformer per
@@ -221,8 +221,8 @@ Writes a JSON report after any run (real, `--out`, or `--dry-run`):
   "startedAt": "2026-07-28T15:03:43.897Z",
   "finishedAt": "2026-07-28T15:03:43.912Z",
   "durationMs": 15,
-  "source": "postgres://postgres:***@localhost:5432/dbmask_demo",
-  "target": { "type": "database", "connection": "postgres://postgres:***@localhost:5432/dbmask_target" },
+  "source": "postgres://postgres:***@localhost:5432/pgcloak_demo",
+  "target": { "type": "database", "connection": "postgres://postgres:***@localhost:5432/pgcloak_target" },
   "forced": false,
   "totalRowsWritten": 17,
   "tables": [
@@ -240,7 +240,7 @@ reviewer or attach to a compliance record. `target.type` is `"database"`,
 present (and equal to whatever `--sample` flags were passed) only when
 subsetting was used.
 
-### `dbmask check`
+### `pgcloak check`
 
 CI gate. Re-runs the same PII detection as `scan`, diffs it against
 `anonymize.yaml`, and exits non-zero if the live schema has a PII-shaped
@@ -428,7 +428,7 @@ import {
   diffConfigAgainstSchema,
   buildAuditReport,
   transformValue,
-} from "dbmask";
+} from "pgcloak";
 
 const client = await connect(process.env.DATABASE_URL!);
 const tables = await introspectDatabase(client);

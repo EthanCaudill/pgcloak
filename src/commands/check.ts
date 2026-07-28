@@ -19,7 +19,7 @@ export async function runCheck(options: CheckOptions): Promise<boolean> {
   try {
     const config = await readConfig(options.config).catch(() => null);
     if (!config) {
-      console.log(`No config found at ${options.config} -- run \`dbmask init\` first.`);
+      console.log(`No config found at ${options.config} -- run \`pgcloak init\` first.`);
       return false;
     }
 
@@ -53,7 +53,7 @@ export async function runCheck(options: CheckOptions): Promise<boolean> {
         `  ${f.table}.${f.column}.${f.path.padEnd(24)} -> suggests ${f.suggestedTransformer.padEnd(16)} (${pct}% confidence, ${f.reason})`
       );
     }
-    console.log("\nRun `dbmask init` to refresh the config, or add these columns manually, then re-run `dbmask check`.");
+    console.log("\nRun `pgcloak init` to refresh the config, or add these columns manually, then re-run `pgcloak check`.");
     return false;
   } finally {
     await client.end();

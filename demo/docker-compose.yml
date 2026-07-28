@@ -11,7 +11,7 @@ services:
     volumes:
       - ./seed.sql:/docker-entrypoint-initdb.d/seed.sql:ro
 
-  # Empty clone with the same schema, used as the mask target so `dbmask mask
+  # Empty clone with the same schema, used as the mask target so `pgcloak mask
   # --target ...` has somewhere to write the masked rows.
   target_db:
     image: postgres:16-alpine

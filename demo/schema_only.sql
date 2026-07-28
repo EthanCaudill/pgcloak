@@ -1,5 +1,5 @@
 -- Same schema as seed.sql, no rows -- this is the empty clone that
--- `dbmask mask --target ...` writes masked rows into.
+-- `pgcloak mask --target ...` writes masked rows into.
 
 CREATE TABLE users (
     id SERIAL PRIMARY KEY,

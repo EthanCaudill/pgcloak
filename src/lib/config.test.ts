@@ -8,7 +8,7 @@ import type { PiiFinding } from "./types.js";
 let dir: string;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "dbmask-test-"));
+  dir = mkdtempSync(join(tmpdir(), "pgcloak-test-"));
 });
 
 afterEach(() => {

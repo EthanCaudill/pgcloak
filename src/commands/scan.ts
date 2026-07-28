@@ -42,7 +42,7 @@ export async function runScan(options: ScanOptions): Promise<void> {
       console.log("");
     }
 
-    console.log("Run `dbmask init` to generate a reviewable config for these findings.");
+    console.log("Run `pgcloak init` to generate a reviewable config for these findings.");
   } finally {
     await client.end();
   }
