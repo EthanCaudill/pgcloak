@@ -77,7 +77,7 @@ async function collectDecisions<
 }
 
 export async function runInit(options: InitOptions): Promise<void> {
-  const client = await connect(options.connectionString);
+  const client = await connect(options.connectionString, { readOnly: true });
   try {
     console.log("Introspecting schema...");
     const tables = await introspectDatabase(client);

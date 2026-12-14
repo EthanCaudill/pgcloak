@@ -2,6 +2,7 @@ import type { Client } from "pg";
 import { createWriteStream } from "node:fs";
 import type { AnonymizeConfig, SubsetSpec, TableInfo } from "./types.js";
 import { transformValue } from "../transformers/index.js";
+import { qualifiedName, quoteIdent } from "./sql.js";
 
 const CURSOR_BATCH_SIZE = 1000;
 
@@ -46,7 +47,7 @@ export async function findNonEmptyTargetTables(
   for (const table of tables) {
     try {
       const result = await targetClient.query(
-        `SELECT 1 FROM "${table.schema}"."${table.name}" LIMIT 1`
+        `SELECT 1 FROM ${qualifiedName(table.schema, table.name)} LIMIT 1`
       );
       if (result.rows.length > 0) nonEmpty.push(table.name);
     } catch {
@@ -137,8 +138,8 @@ export function planTableQuery(
   subset: SubsetSpec | undefined,
   includedIds: Map<string, Set<string>>
 ): TableQueryPlan {
-  const qualifiedName = `"${table.schema}"."${table.name}"`;
-  const fullCopy: TableQueryPlan = { sql: `SELECT * FROM ${qualifiedName}`, params: [], trackPkColumn: null };
+  const tableSql = qualifiedName(table.schema, table.name);
+  const fullCopy: TableQueryPlan = { sql: `SELECT * FROM ${tableSql}`, params: [], trackPkColumn: null };
 
   if (!subset) return fullCopy;
 
@@ -159,7 +160,7 @@ export function planTableQuery(
 
   if (isRoot) {
     return {
-      sql: `SELECT * FROM ${qualifiedName} ORDER BY random() LIMIT $1`,
+      sql: `SELECT * FROM ${tableSql} ORDER BY random() LIMIT $1`,
       params: [subset[table.name]],
       trackPkColumn,
     };
@@ -169,11 +170,11 @@ export function planTableQuery(
   const params: unknown[] = [];
   for (const column of trackedParentFKs) {
     params.push([...includedIds.get(column.foreignKey!.table)!]);
-    conditions.push(`"${column.name}"::text = ANY($${params.length}::text[])`);
+    conditions.push(`${quoteIdent(column.name)}::text = ANY($${params.length}::text[])`);
   }
 
   return {
-    sql: `SELECT * FROM ${qualifiedName} WHERE ${conditions.join(" AND ")}`,
+    sql: `SELECT * FROM ${tableSql} WHERE ${conditions.join(" AND ")}`,
     params,
     trackPkColumn,
   };
@@ -241,15 +242,16 @@ async function maskTable(
   const plan = planTableQuery(table, subset, includedIds);
   const trackedIds = plan.trackPkColumn ? new Set<string>() : null;
 
-  await sourceClient.query("BEGIN");
+  // READ ONLY: Postgres itself refuses any write to the source inside this transaction.
+  await sourceClient.query("BEGIN TRANSACTION READ ONLY");
   let rowsWritten = 0;
   let firstBatch = true;
   try {
-    await sourceClient.query(`DECLARE "${cursorName}" NO SCROLL CURSOR FOR ${plan.sql}`, plan.params);
+    await sourceClient.query(`DECLARE ${quoteIdent(cursorName)} NO SCROLL CURSOR FOR ${plan.sql}`, plan.params);
 
     for (;;) {
       const batch = await sourceClient.query(
-        `FETCH FORWARD ${CURSOR_BATCH_SIZE} FROM "${cursorName}"`
+        `FETCH FORWARD ${CURSOR_BATCH_SIZE} FROM ${quoteIdent(cursorName)}`
       );
       if (batch.rows.length === 0) break;
 
@@ -279,7 +281,7 @@ async function maskTable(
       onProgress?.({ table: table.name, rowsWritten, sample });
     }
 
-    await sourceClient.query(`CLOSE "${cursorName}"`);
+    await sourceClient.query(`CLOSE ${quoteIdent(cursorName)}`);
     await sourceClient.query("COMMIT");
     if (trackedIds) includedIds.set(table.name, trackedIds);
   } catch (err) {
@@ -337,8 +339,8 @@ async function insertBatch(
     for (const column of columnNames) values.push(row[column]);
   }
 
-  const columnList = columnNames.map((c) => `"${c}"`).join(", ");
-  const sql = `INSERT INTO "${table.schema}"."${table.name}" (${columnList}) VALUES ${valuePlaceholders.join(", ")}`;
+  const columnList = columnNames.map((c) => quoteIdent(c)).join(", ");
+  const sql = `INSERT INTO ${qualifiedName(table.schema, table.name)} (${columnList}) VALUES ${valuePlaceholders.join(", ")}`;
   await targetClient.query(sql, values);
 }
 
@@ -360,11 +362,11 @@ function writeInsertStatements(
   columnNames: string[],
   rows: Record<string, unknown>[]
 ): void {
-  const columnList = columnNames.map((c) => `"${c}"`).join(", ");
+  const columnList = columnNames.map((c) => quoteIdent(c)).join(", ");
   for (const row of rows) {
     const values = columnNames.map((c) => sqlLiteral(row[c])).join(", ");
     fileStream.write(
-      `INSERT INTO "${table.schema}"."${table.name}" (${columnList}) VALUES (${values});\n`
+      `INSERT INTO ${qualifiedName(table.schema, table.name)} (${columnList}) VALUES (${values});\n`
     );
   }
 }

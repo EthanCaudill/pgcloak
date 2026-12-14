@@ -59,11 +59,50 @@ export async function writeConfig(config: AnonymizeConfig, path = DEFAULT_CONFIG
   await writeFile(path, header + body, "utf8");
 }
 
-export async function readConfig(path = DEFAULT_CONFIG_PATH): Promise<AnonymizeConfig> {
+/** Env var that overrides the config file's seedSecret, so the secret can live in a secrets manager instead of the repo. */
+export const SEED_SECRET_ENV = "PGCLOAK_SEED_SECRET";
+const MIN_SEED_SECRET_LENGTH = 16;
+
+/**
+ * The seed secret is what stops someone from reversing the masking: with it,
+ * an attacker could hash a list of guessed emails and match them against the
+ * masked output. So it must be present and long enough, and it can come from
+ * the environment instead of the (often committed) config file.
+ */
+export function resolveSeedSecret(fileSecret: unknown, env: NodeJS.ProcessEnv = process.env): string {
+  const secret = env[SEED_SECRET_ENV] ?? fileSecret;
+  if (typeof secret !== "string" || secret.length < MIN_SEED_SECRET_LENGTH) {
+    throw new Error(
+      `seedSecret must be a string of at least ${MIN_SEED_SECRET_LENGTH} characters ` +
+        `(set it in the config or in ${SEED_SECRET_ENV}).`
+    );
+  }
+  return secret;
+}
+
+export interface ReadConfigOptions {
+  /** `check` only compares rules to the schema and never masks, so CI can run it without the secret. */
+  requireSeedSecret?: boolean;
+}
+
+export async function readConfig(
+  path = DEFAULT_CONFIG_PATH,
+  env: NodeJS.ProcessEnv = process.env,
+  options: ReadConfigOptions = {}
+): Promise<AnonymizeConfig> {
   const raw = await readFile(path, "utf8");
   const parsed = YAML.parse(raw) as AnonymizeConfig;
+  if (!parsed || typeof parsed !== "object") {
+    throw new Error(`Config file ${path} is empty or not a YAML mapping`);
+  }
   if (parsed.version !== 1) {
     throw new Error(`Unsupported config version: ${parsed.version}`);
+  }
+  if (!parsed.tables || typeof parsed.tables !== "object") {
+    throw new Error(`Config file ${path} has no "tables" section`);
+  }
+  if (options.requireSeedSecret !== false) {
+    parsed.seedSecret = resolveSeedSecret(parsed.seedSecret, env);
   }
   return parsed;
 }

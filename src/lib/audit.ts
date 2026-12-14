@@ -47,6 +47,10 @@ export function sanitizeConnectionString(connectionString: string): string {
   try {
     const url = new URL(connectionString);
     if (url.password) url.password = "***";
+    // libpq also accepts secrets as query parameters (?password=..., ?sslpassword=...).
+    for (const key of [...url.searchParams.keys()]) {
+      if (/pass(word)?|secret|token|sslkey/i.test(key)) url.searchParams.set(key, "***");
+    }
     return url.toString();
   } catch {
     return "[unparseable connection string -- redacted]";

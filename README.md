@@ -48,6 +48,8 @@ decides what's sensitive on your behalf.
 npm install -g pgcloak
 ```
 
+Requires Node.js 22 or newer.
+
 Or build from source:
 
 ```bash
@@ -346,10 +348,11 @@ tables:
 ```
 
 - **`seedSecret`** is the HMAC key behind [deterministic masking](#deterministic-masking).
-  `init` generates a fresh random one each time. Keep it out of source
-  control in a real deployment — it's checked into this repo's own
-  `anonymize.yaml` only because that file is a local demo config, not a
-  real one.
+  `init` generates a fresh random one each time. Treat it like a password:
+  in real use, remove it from the file and set `PGCLOAK_SEED_SECRET` in the
+  environment instead (see [Security model](#security-model)). It's checked
+  into this repo's own `anonymize.yaml` only because that file is a local
+  demo config, not a real one.
 - **`tables.<name>.columns.<name>.transformer`** — one of the
   [transformers](#transformers) below.
 - **`confidence`/`reason`** are informational (carried over from detection,
@@ -497,7 +500,48 @@ See `src/index.ts` for the full export list, including types
 `mask` (`sortTablesByDependency`, `planTableQuery`) and interactive `init`
 (`applyFindingDecisions`, `createLineReader`).
 
-## Current scope (v0.1)
+## Security model
+
+pgcloak is usually pointed at production, so it's built to be safe even
+when it's misused or the schema is hostile.
+
+- **The source is read-only, enforced by Postgres.** Every source
+  connection (`scan`, `init`, `check`, `mask`) sets
+  `SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY`, and `mask` reads
+  inside `BEGIN TRANSACTION READ ONLY`. Even a bug in pgcloak can't write
+  to the source: the server rejects it. For defense in depth, also connect
+  as a role that only has `SELECT`.
+- **No SQL injection through data or names.** Row values are always sent
+  as bound parameters (`$1, $2, ...`). Table, schema and column names,
+  which can't be parameters, are quoted with Postgres's own escaping rule
+  (embedded `"` doubled, like `quote_ident()`). A table named
+  `x"; DROP TABLE users; --` is treated as a name, both in live queries and
+  in `--out` dump files you replay later. Values in dump files are escaped
+  the same way.
+- **Masking can't be reversed without the secret.** Fake values are seeded
+  by HMAC-SHA256 keyed with `seedSecret`, so someone holding the masked copy
+  can't confirm a guessed email without the key. `mask` refuses to run
+  without a secret of at least 16 characters. Set `PGCLOAK_SEED_SECRET` in
+  the environment (it overrides the config file) to keep the key in a
+  secrets manager instead of the repo. `check` doesn't need the secret, so
+  CI can run it without one.
+- **Wrong-target protection.** `mask --target` refuses to write into a
+  database that already has rows unless you pass `--force`.
+- **No credentials in audit logs.** `--audit-log` redacts passwords from
+  connection strings, including `?password=` and `?sslpassword=` query
+  parameters.
+- **`--dry-run` shows real values.** It prints a few real before/after
+  rows so you can check the rules, so don't run it where output is logged
+  or shared, such as CI.
+- **Dependencies are audited.** `npm audit` reports 0 known
+  vulnerabilities, and CI runs the full test suite on every push.
+
+Limits to know: detection is heuristic, so always review `anonymize.yaml`
+before trusting it. `partial_mask` intentionally keeps the last 4
+characters visible, and `preserve_format` keeps the length and shape of
+the value.
+
+## Current scope
 
 Postgres only. Detection is heuristic (column-name patterns + content
 sampling), not a full PII-classification model — always review
@@ -512,7 +556,7 @@ hosted/team tier (scheduled syncs, SSO, multi-user auth).
 npm test
 ```
 
-95+ tests covering: deterministic masking (same input always -> same
+105+ tests covering: SQL identifier quoting against injection-style table/column names, seed-secret validation, deterministic masking (same input always -> same
 output, keyed per secret) and `partial_mask` (same input always reveals
 the same last 4 characters, with no secret needed at all), PII name-heuristic ordering, content-based
 sampling detection with a mocked Postgres client, the config write/read

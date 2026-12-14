@@ -9,7 +9,7 @@ export interface ScanOptions {
 
 /** Read-only PII audit -- makes no changes, writes no config. Doubles as a demo. */
 export async function runScan(options: ScanOptions): Promise<void> {
-  const client = await connect(options.connectionString);
+  const client = await connect(options.connectionString, { readOnly: true });
   try {
     const tables = await introspectDatabase(client);
     const findings = await detectPii(client, tables);

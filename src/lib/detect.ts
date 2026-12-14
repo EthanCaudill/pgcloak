@@ -1,5 +1,6 @@
 import type { Client } from "pg";
 import type { PiiFinding, TableInfo, TransformerName } from "./types.js";
+import { qualifiedName, quoteIdent } from "./sql.js";
 
 export interface NamePattern {
   regex: RegExp;
@@ -95,9 +96,9 @@ async function sampleColumn(
   sampleSize: number
 ): Promise<{ email: number; phone: number; cardLike: number; nonNullSampled: number }> {
   const result = await client.query(
-    `select "${column}" as val
-     from "${schema}"."${table}"
-     where "${column}" is not null
+    `select ${quoteIdent(column)} as val
+     from ${qualifiedName(schema, table)}
+     where ${quoteIdent(column)} is not null
      limit $1`,
     [sampleSize]
   );

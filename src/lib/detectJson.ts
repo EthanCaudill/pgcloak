@@ -1,6 +1,7 @@
 import type { Client } from "pg";
 import type { JsonPiiFinding, TableInfo } from "./types.js";
 import { classifyStringSamples, matchNamePattern } from "./detect.js";
+import { qualifiedName, quoteIdent } from "./sql.js";
 
 const JSON_TYPES = new Set(["json", "jsonb"]);
 
@@ -35,9 +36,9 @@ export async function detectJsonPii(
       if (!JSON_TYPES.has(column.dataType)) continue;
 
       const result = await client.query(
-        `select "${column.name}" as val
-         from "${table.schema}"."${table.name}"
-         where "${column.name}" is not null
+        `select ${quoteIdent(column.name)} as val
+         from ${qualifiedName(table.schema, table.name)}
+         where ${quoteIdent(column.name)} is not null
          limit $1`,
         [sampleSize]
       );

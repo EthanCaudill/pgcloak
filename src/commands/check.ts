@@ -15,9 +15,13 @@ export interface CheckOptions {
  * PII-shaped columns the config doesn't cover yet. Read-only, like `scan`.
  */
 export async function runCheck(options: CheckOptions): Promise<boolean> {
-  const client = await connect(options.connectionString);
+  const client = await connect(options.connectionString, { readOnly: true });
   try {
-    const config = await readConfig(options.config).catch(() => null);
+    // Only a missing file means "run init first"; a malformed config is a real error and should fail loudly.
+    const config = await readConfig(options.config, process.env, { requireSeedSecret: false }).catch((err) => {
+      if (err?.code === "ENOENT") return null;
+      throw err;
+    });
     if (!config) {
       console.log(`No config found at ${options.config} -- run \`pgcloak init\` first.`);
       return false;

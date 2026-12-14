@@ -34,7 +34,7 @@ export async function runMask(options: MaskOptions): Promise<void> {
     throw new Error("Specify --target <connection-string>, --out <file.sql>, or --dry-run");
   }
 
-  const sourceClient = await connect(options.connectionString);
+  const sourceClient = await connect(options.connectionString, { readOnly: true });
   const targetClient =
     options.targetConnectionString && !options.dryRun
       ? await connect(options.targetConnectionString)
@@ -65,7 +65,8 @@ export async function runMask(options: MaskOptions): Promise<void> {
     }
 
     if (options.dryRun) {
-      console.log("Dry run -- reading real data, applying transforms, writing nothing.\n");
+      console.log("Dry run -- reading real data, applying transforms, writing nothing.");
+      console.log("Note: the preview below prints a few REAL values. Don't run --dry-run where output is logged or shared (e.g. CI).\n");
     } else {
       console.log(targetClient ? `Masking into target database...` : `Masking into ${options.out}...`);
     }

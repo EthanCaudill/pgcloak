@@ -1,6 +1,6 @@
 {
   "name": "pgcloak",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Mask real PII in a Postgres database for safe local development and testing.",
   "type": "module",
   "bin": {
@@ -12,7 +12,7 @@
     "dist"
   ],
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   },
   "keywords": [
     "postgres",
@@ -42,7 +42,7 @@
   },
   "license": "MIT",
   "dependencies": {
-    "@faker-js/faker": "^9.6.0",
+    "@faker-js/faker": "^10.6.0",
     "commander": "^13.1.0",
     "pg": "^8.13.1",
     "yaml": "^2.7.0"
@@ -52,6 +52,6 @@
     "@types/pg": "^8.11.10",
     "tsx": "^4.19.2",
     "typescript": "^5.7.3",
-    "vitest": "^3.0.4"
+    "vitest": "^5.1.2"
   }
 }

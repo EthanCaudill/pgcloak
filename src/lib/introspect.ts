@@ -1,5 +1,6 @@
 import type { Client } from "pg";
 import type { ColumnInfo, TableInfo } from "./types.js";
+import { qualifiedName } from "./sql.js";
 
 /**
  * Pulls table/column/key metadata from information_schema + pg_catalog.
@@ -128,7 +129,7 @@ async function estimateRowCount(client: Client, schema: string, table: string): 
     `select reltuples::bigint as estimate
      from pg_class
      where oid = to_regclass($1)`,
-    [`"${schema}"."${table}"`]
+    [qualifiedName(schema, table)]
   );
   const estimate = Number(result.rows[0]?.estimate ?? 0);
   return estimate < 0 ? 0 : estimate;

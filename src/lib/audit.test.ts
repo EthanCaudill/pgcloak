@@ -131,3 +131,14 @@ describe("buildAuditReport", () => {
     expect(report.forced).toBe(true);
   });
 });
+
+describe("sanitizeConnectionString query-parameter secrets", () => {
+  it("redacts password and sslpassword passed as query parameters", () => {
+    const result = sanitizeConnectionString(
+      "postgres://u@db:5432/app?password=hunter2&sslpassword=keypass&sslmode=require"
+    );
+    expect(result).not.toContain("hunter2");
+    expect(result).not.toContain("keypass");
+    expect(result).toContain("sslmode=require");
+  });
+});
