@@ -1,6 +1,6 @@
 {
   "name": "pgcloak",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Mask real PII in a Postgres database for safe local development and testing.",
   "type": "module",
   "bin": {
