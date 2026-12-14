@@ -10,7 +10,7 @@ and staging can use data shaped like production without ever exposing it.
 ## Why
 
 Copying production data into local/staging/CI environments is the fastest
-way to get realistic test data — and the fastest way to leak PII into
+way to get realistic test data, and the fastest way to leak PII into
 places it was never supposed to be. pgcloak sits between the two: it
 introspects a real Postgres schema, figures out (with your review) which
 columns actually hold sensitive data, and produces a masked copy that's
@@ -25,7 +25,7 @@ decides what's sensitive on your behalf.
 - **Detects PII** in plain columns (by name and by sampling real values) and
   inside `jsonb`/`json` columns (top-level keys).
 - **Generates a reviewable config** (`anonymize.yaml`) instead of masking
-  blindly — either all at once or walked through interactively, finding by
+  blindly: either all at once or walked through interactively, finding by
   finding.
 - **Masks deterministically**: the same input always produces the same fake
   output, so a value repeated across tables (a shared email, say) stays
@@ -39,7 +39,7 @@ decides what's sensitive on your behalf.
   nobody's reviewed yet.
 - **Writes audit reports** documenting exactly what a masking run touched,
   with credentials always redacted.
-- **Works as a library**, not just a CLI — every piece above is exported
+- **Works as a library**, not just a CLI. Every piece above is exported
   from the package root for programmatic use.
 
 ## Installation
@@ -95,7 +95,7 @@ node dist/cli.js mask \
 docker exec -it demo-target_db-1 psql -U demo -d demo -c "select * from users;"
 ```
 
-No Docker? Point `-c`/`-t` at any Postgres instance you already have —
+No Docker? Point `-c`/`-t` at any Postgres instance you already have.
 pgcloak only needs a normal connection string and `SELECT`/`INSERT`
 privileges (no superuser required).
 
@@ -104,7 +104,7 @@ privileges (no superuser required).
 ### `pgcloak scan`
 
 Read-only PII audit. Introspects the schema, samples data, and prints what
-it finds — makes no changes, writes no file. Good first step, and safe to
+it finds. It makes no changes and writes no file. Good first step, and safe to
 run against production directly since it never writes anything.
 
 ```bash
@@ -119,7 +119,7 @@ node dist/cli.js scan -c <connection-string>
 
 ### `pgcloak init`
 
-Introspects the schema, samples data, and writes `anonymize.yaml` — the
+Introspects the schema, samples data, and writes `anonymize.yaml`, the
 config `mask` reads later. **Review this file before running `mask`.** It's
 meant to be committed to git and reviewed in PRs like any other config.
 
@@ -152,7 +152,7 @@ Choice [1-3]:
   instead.
 - **Skip** excludes the finding from the config entirely (nothing masks it).
 
-Without `--interactive`, every finding is accepted automatically — faster,
+Without `--interactive`, every finding is accepted automatically. That is faster,
 but you should still read the resulting file before trusting it.
 
 ### `pgcloak mask`
@@ -224,7 +224,7 @@ Pass --force if you really mean to write into it anyway.
 ```
 
 This exists because the most damaging mistake this tool could make isn't a
-bug in the masking logic — it's a typo'd connection string pointing
+bug in the masking logic. It's a typo'd connection string pointing
 `--target` at a real database that already has data in it. Pass `--force`
 if you genuinely mean to write into a non-empty target (e.g. a repeatable
 nightly refresh job that truncates first).
@@ -232,7 +232,7 @@ nightly refresh job that truncates first).
 #### `--dry-run`
 
 Reads real data, applies every configured transform, and prints real
-before/after values for a few rows per table — no target connection or
+before/after values for a few rows per table. No target connection or
 output file needed, and nothing is ever written:
 
 ```bash
@@ -279,7 +279,7 @@ Writes a JSON report after any run (real, `--out`, or `--dry-run`):
 ```
 
 `columnsMasked` records the transformer applied to each column (or json
-path), not just the column name — real compliance evidence of what
+path), not just the column name. That is real compliance evidence of what
 actually happened to each column, not just that something did.
 
 Connection string passwords are always redacted (`user:***@host:port/db`)
@@ -293,7 +293,7 @@ subsetting was used.
 
 CI gate. Re-runs the same PII detection as `scan`, diffs it against
 `anonymize.yaml`, and exits non-zero if the live schema has a PII-shaped
-column (or json path) the config doesn't cover yet — e.g. a migration just
+column (or json path) the config doesn't cover yet. For example, a migration just
 added `users.date_of_birth` and nobody updated the config. Read-only, like
 `scan`.
 
@@ -315,8 +315,8 @@ copies data:
 node dist/cli.js check || exit 1   # picks up $DATABASE_URL automatically
 ```
 
-It also (non-fatally) flags stale config entries — rules referencing
-columns or tables that no longer exist in the schema — as a note, so the
+It also (non-fatally) flags stale config entries (rules referencing
+columns or tables that no longer exist in the schema) as a note, so the
 config doesn't quietly accumulate dead entries.
 
 ## The config file (`anonymize.yaml`)
@@ -353,12 +353,12 @@ tables:
   environment instead (see [Security model](#security-model)). It's checked
   into this repo's own `anonymize.yaml` only because that file is a local
   demo config, not a real one.
-- **`tables.<name>.columns.<name>.transformer`** — one of the
+- **`tables.<name>.columns.<name>.transformer`**: one of the
   [transformers](#transformers) below.
 - **`confidence`/`reason`** are informational (carried over from detection,
   or set to `"manually selected during interactive init"` when you changed
-  a suggestion) — not read by `mask`, safe to edit or delete.
-- **`jsonPaths`** — see [JSONB masking](#jsonb-path-level-masking).
+  a suggestion). Not read by `mask`, safe to edit or delete.
+- **`jsonPaths`**: see [JSONB masking](#jsonb-path-level-masking).
 
 Any column with no rule in the config is copied through unchanged.
 
@@ -375,7 +375,7 @@ Any column with no rule in the config is copied through unchanged.
 | `fake_ip` | Deterministic fake IPv4 address |
 | `redact` | Replaces the value with the literal string `[REDACTED]` |
 | `null_out` | Replaces the value with `NULL` |
-| `preserve_format` | Scrambles each character in place (letters -> letters, digits -> digits, everything else untouched) — keeps the shape/length of the original value, useful for things like formatted IDs where downstream code validates the shape |
+| `preserve_format` | Scrambles each character in place (letters -> letters, digits -> digits, everything else untouched). Keeps the shape/length of the original value, useful for things like formatted IDs where downstream code validates the shape |
 | `partial_mask` | Masks every character except the last 4 (`4532015112830366` -> `************0366`), preserving length. Values at or under 4 characters are masked in full rather than left fully exposed. The "•••• 1234" convention for card numbers/SSNs/phone numbers where support or debugging needs to confirm *which* value it is without seeing the whole thing |
 | `none` | Leaves the value untouched |
 
@@ -392,7 +392,7 @@ regardless of transformer.
 Every non-trivial transformer works by hashing `(seedSecret, original
 value)` with HMAC-SHA256 into a seed, then generating fake data from that
 seed. This is what keeps `alice@example.com` mapping to the same fake email
-everywhere it appears — `users.email` and `orders.customer_email` both come
+everywhere it appears: `users.email` and `orders.customer_email` both come
 out matching, so a join across the masked copy still works. It also gives
 unique columns free uniqueness, since distinct inputs hash to distinct
 seeds.
@@ -412,11 +412,11 @@ decide what *would* be found, for `check`), and `check` itself:
    60% by default.
 
 The same two passes also run one level into `json`/`jsonb` columns, against
-top-level object keys — see below.
+top-level object keys (see below).
 
 ## Referential subsetting
 
-For a big production database, masking every row is often the wrong goal —
+For a big production database, masking every row is often the wrong goal:
 you want a small, FK-consistent slice, not a full copy. Pass `--sample` on
 `mask` to get one:
 
@@ -429,7 +429,7 @@ node dist/cli.js mask \
 
 This randomly samples 500 rows from `users`, then walks the foreign-key
 graph so every table that (transitively) references `users` is filtered
-down to just the rows that point at an included row — `orders` for those
+down to just the rows that point at an included row: `orders` for those
 500 users, `payments` for those orders, and so on. Tables with no FK path
 back to a sampled root (lookup/reference tables) are copied in full, since
 they're already complete and anything downstream can safely reference any
@@ -447,7 +447,7 @@ PII often hides inside a `jsonb`/`json` column (`metadata: {"email": "..."}`),
 invisible to plain column-level detection. `scan`/`init`/`check`/`mask` all
 look one level into json/jsonb columns for top-level keys that look like PII
 (by name or by sampling string values), and report/mask/gate on them the same
-way as a normal column — reported as `column.path`, e.g. `metadata.email`.
+way as a normal column, reported as `column.path`, e.g. `metadata.email`.
 
 In `anonymize.yaml` this shows up as a `jsonPaths` map on the column:
 
@@ -544,7 +544,7 @@ the value.
 ## Current scope
 
 Postgres only. Detection is heuristic (column-name patterns + content
-sampling), not a full PII-classification model — always review
+sampling), not a full PII-classification model, so always review
 `anonymize.yaml` before trusting it.
 
 Not yet implemented: MySQL/other engines, nested/recursive JSON masking, a
@@ -583,4 +583,4 @@ instance, not just against mocks.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
